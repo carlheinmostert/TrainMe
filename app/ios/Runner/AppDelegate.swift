@@ -2,6 +2,80 @@ import Flutter
 import UIKit
 import AVFoundation
 
+// MARK: - Sandbox-path validation (SEC-9 / M-M3)
+//
+// Defense-in-depth: every native-channel method that takes a file path
+// from Dart calls `SandboxPathGuard.isPathInSandbox(_:)` BEFORE opening
+// or writing. iOS already sandboxes the process — Documents, Library,
+// Caches, and tmp are the only directories the app can touch — so any
+// crafted Dart-side path that points outside those would have failed at
+// the FileManager call anyway. The guard turns "fails late, opaque" into
+// "fails early, with a typed FlutterError code", which is easier to
+// debug AND easier to audit. It also catches symlink escape attempts
+// via `resolvingSymlinksInPath()`, and rejects paths containing `..`
+// or NUL bytes before they reach FileManager.
+enum SandboxPathGuard {
+  /// Returns true iff `path` resolves into one of the app's sandboxed
+  /// roots: Documents, Library, Caches, or tmp. Resolves symlinks +
+  /// `..` segments before the prefix check, so a path like
+  /// `Documents/foo/../../private/etc/passwd` will fail.
+  static func isPathInSandbox(_ path: String) -> Bool {
+    if path.isEmpty { return false }
+    // Reject obviously-malformed paths up front. NUL bytes are a
+    // long-standing C-string truncation trick; `..` segments would be
+    // collapsed by `standardizedFileURL` but rejecting the literal
+    // form is faster and surfaces a clearer error.
+    if path.contains("\0") { return false }
+    if path.contains("/../") || path.hasSuffix("/..") || path.hasPrefix("../") {
+      return false
+    }
+    let url = URL(fileURLWithPath: path)
+      .standardizedFileURL
+      .resolvingSymlinksInPath()
+
+    let fm = FileManager.default
+    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first?
+      .standardizedFileURL.resolvingSymlinksInPath()
+    let lib = fm.urls(for: .libraryDirectory, in: .userDomainMask).first?
+      .standardizedFileURL.resolvingSymlinksInPath()
+    let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?
+      .standardizedFileURL.resolvingSymlinksInPath()
+    let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
+      .standardizedFileURL.resolvingSymlinksInPath()
+    let bundleURL = Bundle.main.bundleURL
+      .standardizedFileURL.resolvingSymlinksInPath()
+
+    // Bundle is included so read-only Flutter assets (e.g. flutter_assets/
+    // packed media) resolve. Practical impact is minor — Flutter assets
+    // are rarely passed as paths through method channels — but it
+    // prevents a false reject on any future asset-path codepath.
+    let roots: [URL] = [docs, lib, caches, tmp, bundleURL].compactMap { $0 }
+    for root in roots {
+      if url.path.hasPrefix(root.path) { return true }
+    }
+    return false
+  }
+
+  /// Convenience wrapper for the channel-handler pattern: validate +
+  /// emit a typed FlutterError when the path is rejected. Returns true
+  /// on success; on failure it has ALREADY called `result(...)` with
+  /// the rejection error, so the caller should `return` immediately.
+  static func validateOrReject(
+    _ path: String,
+    label: String,
+    result: @escaping FlutterResult
+  ) -> Bool {
+    if isPathInSandbox(path) { return true }
+    NSLog("[SandboxPathGuard] rejected \(label) outside sandbox: \(path)")
+    result(FlutterError(
+      code: "PATH_OUTSIDE_SANDBOX",
+      message: "\(label) is outside the app sandbox",
+      details: nil
+    ))
+    return false
+  }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   // Retain the video converter channel as a stored property. Prevents
@@ -52,6 +126,13 @@ import AVFoundation
               let inputPath = args["inputPath"] as? String,
               let outputPath = args["outputPath"] as? String else {
           result(FlutterError(code: "ARGS", message: "Missing inputPath or outputPath", details: nil))
+          return
+        }
+
+        // SEC-9 / M-M3 — sandbox-prefix validation. Reject any path
+        // outside Documents/Library/Caches/tmp before opening files.
+        guard SandboxPathGuard.validateOrReject(inputPath, label: "inputPath", result: result),
+              SandboxPathGuard.validateOrReject(outputPath, label: "outputPath", result: result) else {
           return
         }
 

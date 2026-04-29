@@ -183,6 +183,13 @@ class VideoConverterChannel {
                 ))
                 return
             }
+            // SEC-9 / M-M3 — sandbox-prefix validation. The optional
+            // segmented + mask paths are validated below alongside their
+            // source assignment (string-typed, may be nil).
+            guard SandboxPathGuard.validateOrReject(inputPath, label: "inputPath", result: result),
+                  SandboxPathGuard.validateOrReject(outputPath, label: "outputPath", result: result) else {
+                return
+            }
             // `includeAudio` is optional for backward compat. Default to
             // true — the line-drawing output should retain the captured audio
             // track unless the practitioner explicitly muted the exercise.
@@ -209,6 +216,15 @@ class VideoConverterChannel {
             // output. Independently best-effort; a failure here never
             // disturbs the line-drawing or segmented writers.
             let maskOutputPath = args["maskOutputPath"] as? String
+            // SEC-9 / M-M3 — validate optional outputs when present.
+            if let p = segmentedOutputPath,
+               !SandboxPathGuard.validateOrReject(p, label: "segmentedOutputPath", result: result) {
+                return
+            }
+            if let p = maskOutputPath,
+               !SandboxPathGuard.validateOrReject(p, label: "maskOutputPath", result: result) {
+                return
+            }
             processingQueue.async { [weak self] in
                 self?.convertVideo(
                     inputPath: inputPath,
@@ -233,6 +249,11 @@ class VideoConverterChannel {
                     message: "Missing required arguments for extractThumbnail",
                     details: nil
                 ))
+                return
+            }
+            // SEC-9 / M-M3 — sandbox-prefix validation.
+            guard SandboxPathGuard.validateOrReject(inputPath, label: "inputPath", result: result),
+                  SandboxPathGuard.validateOrReject(outputPath, label: "outputPath", result: result) else {
                 return
             }
             // Optional: when true, ignore `timeMs` and pick a motion-peak
@@ -268,6 +289,11 @@ class VideoConverterChannel {
                 ))
                 return
             }
+            // SEC-9 / M-M3 — sandbox-prefix validation.
+            guard SandboxPathGuard.validateOrReject(inputPath, label: "inputPath", result: result),
+                  SandboxPathGuard.validateOrReject(outputPath, label: "outputPath", result: result) else {
+                return
+            }
             processingQueue.async { [weak self] in
                 self?.compressVideo(
                     inputPath: inputPath,
@@ -289,6 +315,11 @@ class VideoConverterChannel {
                     message: "Missing required arguments for processClientAvatar",
                     details: nil
                 ))
+                return
+            }
+            // SEC-9 / M-M3 — sandbox-prefix validation.
+            guard SandboxPathGuard.validateOrReject(rawPath, label: "rawPath", result: result),
+                  SandboxPathGuard.validateOrReject(outPath, label: "outPath", result: result) else {
                 return
             }
             processingQueue.async {
@@ -329,6 +360,11 @@ class VideoConverterChannel {
                 ))
                 return
             }
+            // SEC-9 / M-M3 — sandbox-prefix validation.
+            guard SandboxPathGuard.validateOrReject(rawPath, label: "rawPath", result: result),
+                  SandboxPathGuard.validateOrReject(outPath, label: "outPath", result: result) else {
+                return
+            }
             processingQueue.async {
                 if #available(iOS 15.0, *) {
                     ClientAvatarProcessor.process(
@@ -356,6 +392,10 @@ class VideoConverterChannel {
                     message: "Missing inputPath for getVideoDuration",
                     details: nil
                 ))
+                return
+            }
+            // SEC-9 / M-M3 — sandbox-prefix validation.
+            guard SandboxPathGuard.validateOrReject(inputPath, label: "inputPath", result: result) else {
                 return
             }
             processingQueue.async {

@@ -88,6 +88,22 @@ final class ClientAvatarProcessor {
         format: OutputFormat = .png,
         result: @escaping FlutterResult
     ) {
+        // SEC-9 / M-M3 — defense in depth. The VideoConverterChannel
+        // dispatch already validates these paths against the sandbox
+        // roots; re-checking here keeps the boundary explicit so any
+        // future direct caller (e.g. a unit test, an alternate channel
+        // method) inherits the same guarantee.
+        guard SandboxPathGuard.isPathInSandbox(rawPath),
+              SandboxPathGuard.isPathInSandbox(outPath) else {
+            DispatchQueue.main.async {
+                result(FlutterError(
+                    code: "PATH_OUTSIDE_SANDBOX",
+                    message: "Avatar paths must reside inside the app sandbox",
+                    details: nil
+                ))
+            }
+            return
+        }
         guard FileManager.default.fileExists(atPath: rawPath),
               FileManager.default.isReadableFile(atPath: rawPath) else {
             DispatchQueue.main.async {

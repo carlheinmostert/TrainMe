@@ -94,6 +94,15 @@ dependencies:
   # handles the Share path; no separate gallery-saver needed.
   photo_manager: ^3.6.0
 
+  # SEC-9 / M-M2 — biometric (Face ID / Touch ID) re-auth gate on
+  # high-value Settings actions, today only `setPassword`. Without this
+  # gate, anyone with momentary access to the unlocked phone could
+  # rotate the practitioner's password and lock them out of their own
+  # account. `local_auth` bridges to LAContext on iOS; falls through to
+  # device-passcode when biometrics aren't enrolled. We default to a
+  # biometric-or-passcode policy.
+  local_auth: ^2.3.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

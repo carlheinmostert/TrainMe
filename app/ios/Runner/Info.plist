@@ -66,6 +66,8 @@
 	<string>homefit.studio needs access to your photo library to import existing videos or photos of exercises into client plans.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Saves the original video to your Camera Roll.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>homefit.studio uses Face ID to confirm your identity before changing your password.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

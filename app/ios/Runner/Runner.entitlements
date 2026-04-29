@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  SEC-9 / M-M1 — POPIA-relevant data-protection hardening.
+
+	  Default iOS protection class is `NSFileProtectionCompleteUntilFirstUserAuthentication`
+	  which leaves SQLite + cached PII (clients, plans, exercises, pending-ops queue)
+	  readable by any process that gains foothold while the device is unlocked-since-boot.
+
+	  `NSFileProtectionComplete` raises the bar: files become inaccessible whenever
+	  the screen is locked. Every file written by the app inherits this class.
+
+	  Trade-off: background tasks that need to read/write while locked must use a
+	  weaker protection class explicitly (NSFileProtectionCompleteUnlessOpen etc.).
+	  We don't run background tasks today — publish, conversion, sync all only run
+	  while the practitioner is in the app, screen on. Safe default.
+	-->
+	<key>com.apple.developer.default-data-protection</key>
+	<string>NSFileProtectionComplete</string>
+</dict>
+</plist>

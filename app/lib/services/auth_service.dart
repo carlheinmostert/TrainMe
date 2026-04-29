@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
@@ -109,6 +110,112 @@ class AuthService {
   /// signed-in from signed-out without an extra lookup.
   Stream<supa.Session?> get authStateChanges => _api.authStateChanges;
 
+  /// Local-auth bridge. Lazy so the platform plugin is only touched when
+  /// a sensitive action actually demands re-auth.
+  final LocalAuthentication _localAuth = LocalAuthentication();
+
+  /// Re-auth gate for sensitive Settings actions (today: changing the
+  /// account password — see SEC-9 / M-M2). Returns true iff the user
+  /// successfully presented Face ID / Touch ID OR the device passcode.
+  ///
+  /// Threat model: a bystander grabs the unlocked phone for ~10 seconds
+  /// and tries to rotate the practitioner's password to lock them out
+  /// of their own account. Without this gate, that's a single tap path
+  /// from Settings. With it, the bystander needs the practitioner's
+  /// face / fingerprint / passcode — which the device's own lock-screen
+  /// already gates anyway.
+  ///
+  /// Behaviour by capability:
+  ///
+  ///   - **Biometrics enrolled (Face ID or Touch ID)**: presents the
+  ///     iOS biometric sheet. On failure (wrong face / cancelled) we
+  ///     fall through to device-passcode by virtue of the
+  ///     `biometricOnly: false` flag — iOS pops the passcode keypad
+  ///     after N failed biometric attempts.
+  ///
+  ///   - **Passcode but no biometrics**: presents the device-passcode
+  ///     sheet directly.
+  ///
+  ///   - **No passcode, no biometrics**: [LocalAuthentication.isDeviceSupported]
+  ///     returns false. We DENY in this case — refusing to gate is
+  ///     worse than refusing to act, because the threat model assumes
+  ///     a phone that's normally locked. A device with no passcode is
+  ///     a UX edge case, not a target.
+  ///
+  ///   - **Simulator** (Face ID never available, [canCheckBiometrics]
+  ///     false): we ALLOW. The simulator is a developer surface; the
+  ///     practitioner's real device will never be in this state. This
+  ///     keeps the local development loop functional without a manual
+  ///     bypass flag.
+  ///
+  /// Plugin failures (channel error, missing Info.plist key, etc.) are
+  /// caught and surfaced as DENY — the same default as no-passcode. A
+  /// thrown exception here would brick the Settings flow, which is
+  /// worse than refusing the action.
+  Future<bool> requireBiometricAuth({
+    String reason = "Confirm it's you",
+  }) async {
+    // Simulator + dev-loop carve-out. The harness running the app on a
+    // simulator has no biometric hardware. `kReleaseMode` is true on
+    // device-installed release builds and false on `flutter build ios
+    // --debug --simulator`. We never want this gate to block a Carl
+    // simulator-side device-QA pass.
+    if (!kReleaseMode) {
+      // Best-effort — if the plugin happens to work on a real device
+      // run with a debug build (e.g. via Xcode Run), we still try the
+      // real check first. Only fall through to allow on
+      // simulator-shaped failures.
+      try {
+        final supported = await _localAuth.isDeviceSupported();
+        if (!supported) {
+          debugPrint(
+            'AuthService.requireBiometricAuth: device not supported '
+            '(non-release build, no biometrics) — allowing.',
+          );
+          return true;
+        }
+      } catch (e) {
+        debugPrint(
+          'AuthService.requireBiometricAuth: isDeviceSupported failed '
+          'in non-release build, allowing: $e',
+        );
+        return true;
+      }
+    }
+
+    try {
+      final supported = await _localAuth.isDeviceSupported();
+      if (!supported) {
+        // Real device with NO passcode set. Refuse — see doc comment.
+        debugPrint(
+          'AuthService.requireBiometricAuth: device has no passcode / '
+          'biometrics enrolled, refusing.',
+        );
+        return false;
+      }
+      final ok = await _localAuth.authenticate(
+        localizedReason: reason,
+        options: const AuthenticationOptions(
+          // Allow fallback to device passcode if biometrics fail or
+          // aren't enrolled. The OS handles the chained UI.
+          biometricOnly: false,
+          // Keep the auth session in-process — we don't need a long-
+          // lived auth context for what is effectively a one-shot gate.
+          stickyAuth: false,
+          // Hide UI errors that would leak Touch/Face ID failure modes.
+          // The caller surfaces a friendly fail-snack on `false` already.
+          useErrorDialogs: false,
+        ),
+      );
+      return ok;
+    } catch (e) {
+      // PlatformException paths: PlatformException(NotEnrolled), etc.
+      // Treat any error as failed re-auth — the action does not proceed.
+      debugPrint('AuthService.requireBiometricAuth: authenticate threw: $e');
+      return false;
+    }
+  }
+
   /// Set (or change) the password on the currently authenticated user.
   ///
   /// Requires an active session — call this only from a post-sign-in
@@ -119,6 +226,15 @@ class AuthService {
   /// Supabase doesn't expose whether a user has a password set (security),
   /// so we don't persist a server-side flag here — the Settings UI just
   /// offers "Set or change password" without attempting to detect state.
+  ///
+  /// **Re-auth note (SEC-9 / M-M2):** the calling UI (the
+  /// `SetPasswordSheet` save handler) MUST gate this with
+  /// [requireBiometricAuth] before calling. This method itself does not
+  /// require biometrics — gating here would force every legitimate
+  /// post-sign-in flow (sentinel-claim, magic-link first-time set, etc.)
+  /// through Face ID even when the user just authenticated. Putting the
+  /// gate at the UI layer keeps the auth-bypass costed at one extra
+  /// tap, but only for the high-risk path (Settings → Change password).
   Future<void> setPassword(String password) async {
     if (password.isEmpty) {
       throw const AuthException('Enter a password.');

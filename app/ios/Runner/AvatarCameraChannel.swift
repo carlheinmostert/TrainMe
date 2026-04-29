@@ -101,6 +101,10 @@ final class AvatarCameraChannel: NSObject {
                 ))
                 return
             }
+            // SEC-9 / M-M3 — sandbox-prefix validation.
+            guard SandboxPathGuard.validateOrReject(outPath, label: "outPath", result: result) else {
+                return
+            }
             sessionQueue.async { [weak self] in
                 self?.capturePhoto(outPath: outPath, result: result)
             }

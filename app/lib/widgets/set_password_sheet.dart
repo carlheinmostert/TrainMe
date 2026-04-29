@@ -83,6 +83,32 @@ class _SetPasswordSheetState extends State<SetPasswordSheet> {
       _errorText = null;
     });
 
+    // SEC-9 / M-M2 — re-auth gate. Defends against the bystander-with-
+    // unlocked-phone scenario where someone could rotate the practitioner's
+    // password and lock them out. Biometrics-or-passcode; on cancel/fail
+    // we surface a friendly error and stop. Simulator carves through
+    // (kReleaseMode false → allow). See `AuthService.requireBiometricAuth`.
+    try {
+      final passed = await AuthService.instance.requireBiometricAuth(
+        reason: "Confirm it's you to change your password",
+      );
+      if (!passed) {
+        if (!mounted) return;
+        setState(() {
+          _saving = false;
+          _errorText = "Couldn't confirm it's you. Try again.";
+        });
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _errorText = "Couldn't confirm it's you. Try again.";
+      });
+      return;
+    }
+
     try {
       await AuthService.instance.setPassword(password);
       if (!mounted) return;

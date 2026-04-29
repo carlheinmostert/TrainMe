@@ -174,6 +174,41 @@ final class UnifiedPlayerSchemeHandler: NSObject, WKURLSchemeHandler {
 
   // MARK: - Static asset handler
 
+  /// SEC-9 / L-M1 — Content Security Policy applied to HTML/JS/CSS
+  /// asset responses served by the `homefit-local://` scheme. Mirrors
+  /// the production web-player CSP from `web-player/vercel.json` so
+  /// the embedded WebView has the same defense-in-depth posture as
+  /// `session.homefit.studio`.
+  ///
+  /// `homefit-local:` is added to every directive that the scheme is
+  /// expected to load resources from (script-src, style-src, img-src,
+  /// media-src, connect-src). `script-src` excludes `'unsafe-inline'`
+  /// — the player bundle's IIFE is the only inline construct, and it
+  /// runs from `app.js`, not an inline tag. `style-src` keeps
+  /// `'unsafe-inline'` because the bundle uses inline `style=""` for
+  /// per-pill colours that can't be hoisted to a stylesheet.
+  ///
+  /// `connect-src` whitelists the production Supabase project URL
+  /// because the Dart-resolved `get_plan_full` route lives in
+  /// `web-player/api.js` and falls back to a direct Supabase REST
+  /// call if the in-app message channel resolver fails — mirrors the
+  /// public CSP exactly.
+  ///
+  /// MP4 / JPG / PNG responses do NOT receive this header — CSP on
+  /// media bodies is undefined and breaks AVPlayer in some iOS
+  /// versions. The header is gated to text/html / application/javascript
+  /// / text/css responses only.
+  private static let assetCSP =
+    "default-src 'self' homefit-local:; " +
+    "script-src 'self' homefit-local:; " +
+    "style-src 'self' homefit-local: 'unsafe-inline'; " +
+    "img-src 'self' homefit-local: data:; " +
+    "media-src 'self' homefit-local: data: blob:; " +
+    "connect-src 'self' homefit-local: https://yrwcofhovrcydootivjx.supabase.co; " +
+    "object-src 'none'; " +
+    "base-uri 'self'; " +
+    "frame-ancestors 'none'"
+
   private func respondWithAsset(
     _ task: WKURLSchemeTask,
     assetName: String,
@@ -204,6 +239,7 @@ final class UnifiedPlayerSchemeHandler: NSObject, WKURLSchemeHandler {
           "Content-Length": "\(data.count)",
           "Cache-Control": "no-store, max-age=0",
           "Cross-Origin-Resource-Policy": "same-origin",
+          "Content-Security-Policy": Self.assetCSP,
         ]
       )
       // WebKit accepts URLResponse OR HTTPURLResponse. Custom schemes
@@ -299,6 +335,16 @@ final class UnifiedPlayerSchemeHandler: NSObject, WKURLSchemeHandler {
   /// request's `Range` header is absent we reply 200 with the full body;
   /// otherwise we reply 206 with a byte-range slice.
   private func streamFileWithRangeSupport(_ task: WKURLSchemeTask, filePath: String) {
+    // SEC-9 / M-M3 — sandbox-prefix validation. The Dart bridge
+    // (`resolveMediaPath`) is the only authority that can produce
+    // these paths today, but defense-in-depth: refuse to stream any
+    // file that resolves outside the app sandbox. Also catches `..`
+    // segments and NUL bytes via `SandboxPathGuard`.
+    guard SandboxPathGuard.isPathInSandbox(filePath) else {
+      NSLog("[UnifiedPreview] refusing path outside sandbox: \(filePath)")
+      safeDidFail(task, Self.error(.noPermissionsToReadFile, "path outside sandbox"))
+      return
+    }
     let url = URL(fileURLWithPath: filePath)
     let rangeHeader = task.request.value(forHTTPHeaderField: "Range")
 
