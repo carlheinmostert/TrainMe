@@ -30,7 +30,30 @@ import {
 // `<form action="/credits/purchase" method="post">` works without JS, and
 // future XHR callers can post JSON too.
 
+// SEC-5 (H-9, 2026-04-29): allowlist of Origin headers that may POST to
+// this endpoint. Without this check a third-party page could submit a
+// `<form action="https://manage.homefit.studio/credits/purchase" ...>`
+// behind the user's back and trigger a real `pending_payments` insert
+// + PayFast checkout URL generation. The user is already owner-gated,
+// so the worst case was junk-row pollution rather than money movement —
+// but rejecting cross-origin POSTs is the cheap, correct mitigation.
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return false;
+  const allowed = new Set<string>(['http://localhost:3000']);
+  const appUrl = process.env.APP_URL;
+  if (appUrl) allowed.add(appUrl.replace(/\/$/, ''));
+  // Belt-and-braces — the production domain even when APP_URL is unset.
+  allowed.add('https://manage.homefit.studio');
+  return allowed.has(origin);
+}
+
 export async function POST(request: Request) {
+  // Origin check FIRST — short-circuit before any DB I/O so cross-origin
+  // probes don't get to hit auth.getUser() repeatedly.
+  if (!isAllowedOrigin(request.headers.get('origin'))) {
+    return NextResponse.json({ error: 'forbidden origin' }, { status: 403 });
+  }
+
   const supabase = await getServerClient();
   const {
     data: { user },

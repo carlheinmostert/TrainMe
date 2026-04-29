@@ -107,6 +107,115 @@ export default async function CreditsReturnPage({
   const portalApi = createPortalApi(supabase);
   const practices = await portalApi.listMyPractices();
 
+  // SEC-5 (H-8, 2026-04-29): branch the rendered copy on the actual
+  // pending_payments row state. Previously we declared "Payment
+  // received" regardless of `?pid=` validity, so any PayFast cancel,
+  // failure, or fabricated `?pid=fake` quietly lied to the buyer that
+  // their payment landed. We now look up the row (service-role read,
+  // soft-fail to a generic message) and pick a state-appropriate UI.
+  type RenderState =
+    | 'sandbox-applied'
+    | 'complete'
+    | 'pending'
+    | 'cancelled'
+    | 'failed'
+    | 'not-found'
+    | 'no-pid';
+
+  let renderState: RenderState = appliedSandboxCredits
+    ? 'sandbox-applied'
+    : params.pid
+      ? 'pending' // optimistic default until we look it up
+      : 'no-pid';
+  let pendingCreditCount: number | undefined;
+
+  if (params.pid && !appliedSandboxCredits) {
+    try {
+      const admin = await createAdminApi();
+      const row = await admin.findPendingPayment(params.pid);
+      if (!row) {
+        renderState = 'not-found';
+      } else {
+        pendingCreditCount = row.credits;
+        switch (row.status) {
+          case 'complete':
+            renderState = 'complete';
+            break;
+          case 'cancelled':
+            renderState = 'cancelled';
+            break;
+          case 'failed':
+            renderState = 'failed';
+            break;
+          default:
+            renderState = 'pending';
+        }
+      }
+    } catch {
+      // Service-role lookup unavailable — fall through to the legacy
+      // "we'll confirm shortly" copy rather than break the page.
+      renderState = 'pending';
+    }
+  }
+
+  const isHopeful =
+    renderState === 'sandbox-applied' || renderState === 'complete';
+  const isWaiting = renderState === 'pending' || renderState === 'no-pid';
+  const isProblem =
+    renderState === 'cancelled' ||
+    renderState === 'failed' ||
+    renderState === 'not-found';
+
+  let title: string;
+  let body: string;
+  if (renderState === 'sandbox-applied') {
+    title = 'Payment received';
+    body = `Thanks — ${appliedSandboxCredits} credits have been added to your practice (sandbox mode).`;
+  } else if (renderState === 'complete') {
+    title = 'Payment received';
+    body = pendingCreditCount
+      ? `Thanks — ${pendingCreditCount} credits have been added to your practice.`
+      : 'Thanks — your credits have been added to your practice.';
+  } else if (renderState === 'pending') {
+    title = 'Awaiting payment confirmation';
+    body =
+      'PayFast has not yet confirmed this payment. This usually takes a few seconds. Refresh this page to check again.';
+  } else if (renderState === 'no-pid') {
+    title = 'Awaiting payment confirmation';
+    body =
+      'PayFast has acknowledged your payment. Your credits will appear on your dashboard as soon as we receive PayFast’s confirmation notification (usually within a few seconds).';
+  } else if (renderState === 'cancelled') {
+    title = 'Payment cancelled';
+    body =
+      'This payment was cancelled and no credits were charged. You can try again from the credits page.';
+  } else if (renderState === 'failed') {
+    title = 'Payment did not go through';
+    body =
+      'PayFast reported a problem with this payment and no credits were charged. Please try again.';
+  } else {
+    // not-found
+    title = 'Payment session not found';
+    body =
+      'We couldn’t find a payment with that reference. If you just paid, refresh in a few seconds. Otherwise, please start a new purchase.';
+  }
+
+  // Tailwind tokens — sage for hopeful, brand-coral for waiting,
+  // red-500 for problem. Match the rest of the portal palette.
+  const containerClass = isProblem
+    ? 'rounded-lg border border-red-500/40 bg-red-500/10 p-8 text-center'
+    : isWaiting
+      ? 'rounded-lg border border-brand/40 bg-brand/5 p-8 text-center'
+      : 'rounded-lg border border-brand/40 bg-brand/10 p-8 text-center';
+  const titleClass = isProblem
+    ? 'font-heading text-2xl font-bold text-red-400'
+    : 'font-heading text-2xl font-bold text-brand';
+
+  const refreshHref = params.pid
+    ? `/credits/return?pid=${params.pid}${
+        practiceId ? `&practice=${practiceId}` : ''
+      }`
+    : `/credits/return${practiceId ? `?practice=${practiceId}` : ''}`;
+
   return (
     <main className="flex min-h-screen flex-col">
       <BrandHeader
@@ -116,39 +225,79 @@ export default async function CreditsReturnPage({
         practices={practices}
       />
       <div className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">
-        <div className="rounded-lg border border-brand/40 bg-brand/10 p-8 text-center">
-          <h1 className="font-heading text-2xl font-bold text-brand">
-            Payment received
-          </h1>
-          <p className="mt-3 text-sm text-ink">
-            {appliedSandboxCredits
-              ? `Thanks — ${appliedSandboxCredits} credits have been added to your practice (sandbox mode).`
-              : 'Thanks — PayFast has acknowledged your payment. Your credits will appear on your dashboard as soon as we receive PayFast\u2019s confirmation notification (usually within a few seconds).'}
-          </p>
+        <div className={containerClass}>
+          <h1 className={titleClass}>{title}</h1>
+          <p className="mt-3 text-sm text-ink">{body}</p>
           {params.pid && (
             <p className="mt-4 text-xs text-ink-dim">
               Reference: <code className="font-mono">{params.pid}</code>
             </p>
           )}
           <div className="mt-8 flex justify-center gap-3">
-            <Link
-              href={
-                practiceId
-                  ? `/dashboard?practice=${practiceId}`
-                  : '/dashboard'
-              }
-              className="rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-surface-bg transition hover:bg-brand-light"
-            >
-              Back to dashboard
-            </Link>
-            <Link
-              href={
-                practiceId ? `/credits?practice=${practiceId}` : '/credits'
-              }
-              className="rounded-md border border-surface-border px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-brand"
-            >
-              Buy another bundle
-            </Link>
+            {isHopeful && (
+              <>
+                <Link
+                  href={
+                    practiceId
+                      ? `/dashboard?practice=${practiceId}`
+                      : '/dashboard'
+                  }
+                  className="rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-surface-bg transition hover:bg-brand-light"
+                >
+                  Back to dashboard
+                </Link>
+                <Link
+                  href={
+                    practiceId ? `/credits?practice=${practiceId}` : '/credits'
+                  }
+                  className="rounded-md border border-surface-border px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-brand"
+                >
+                  Buy another bundle
+                </Link>
+              </>
+            )}
+            {isWaiting && (
+              <>
+                <Link
+                  href={refreshHref}
+                  className="rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-surface-bg transition hover:bg-brand-light"
+                >
+                  Refresh
+                </Link>
+                <Link
+                  href={
+                    practiceId
+                      ? `/dashboard?practice=${practiceId}`
+                      : '/dashboard'
+                  }
+                  className="rounded-md border border-surface-border px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-brand"
+                >
+                  Back to dashboard
+                </Link>
+              </>
+            )}
+            {isProblem && (
+              <>
+                <Link
+                  href={
+                    practiceId ? `/credits?practice=${practiceId}` : '/credits'
+                  }
+                  className="rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-surface-bg transition hover:bg-brand-light"
+                >
+                  Try again
+                </Link>
+                <Link
+                  href={
+                    practiceId
+                      ? `/dashboard?practice=${practiceId}`
+                      : '/dashboard'
+                  }
+                  className="rounded-md border border-surface-border px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-brand"
+                >
+                  Back to dashboard
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>

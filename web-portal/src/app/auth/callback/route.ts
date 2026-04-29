@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '@/lib/supabase-server';
 import { createPortalApi, PortalReferralApi } from '@/lib/supabase/api';
+import { safeNext } from '@/lib/safe-next';
 
 const REFERRAL_COOKIE = 'homefit_referral_code';
 const CONSENT_COOKIE = 'homefit_referral_consent';
@@ -12,17 +13,11 @@ const CONSENT_COOKIE = 'homefit_referral_consent';
 // Extended 2026-04-19 to claim referral codes captured at /r/{code} or
 // /sign-up. Failure to claim is silent — we never block a user from
 // reaching their dashboard over a dodgy referral link.
-/**
- * Same-origin app path? `next` arrives via the magic-link URL, so it's
- * attacker-shaped — clamp to a leading-`/` non-protocol-relative path
- * before redirecting. Anything else collapses to /dashboard.
- */
-function safeNext(raw: string | null): string {
-  if (!raw) return '/dashboard';
-  if (!raw.startsWith('/')) return '/dashboard';
-  if (raw.startsWith('//')) return '/dashboard';
-  return raw;
-}
+//
+// SEC-5 (H-7, 2026-04-29): the `next` param is now run through the
+// shared allowlist-based safeNext() in `@/lib/safe-next` so an attacker
+// can't smuggle `?next=/auth/sign-out` (or any other internal route the
+// allowlist doesn't cover) through the OAuth callback.
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -44,8 +39,11 @@ export async function GET(request: Request) {
     // existing sentinel-claim / auto-create flow.
     try {
       await tryClaimReferral(request);
-    } catch {
-      // Intentionally swallow — signup path must not fail on referral errors.
+    } catch (err) {
+      // SEC-5 (L-P5, 2026-04-29): we still don't BLOCK the signup path
+      // on a referral-claim failure, but we log so a broken claim path
+      // doesn't fail in eerie silence. Visible in Vercel function logs.
+      console.error('[referral-claim]', err);
     }
   }
 

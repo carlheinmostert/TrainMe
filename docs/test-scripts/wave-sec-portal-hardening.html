@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal QA — SEC-5 + SEC-6 hardening (auth, redirects, payments, referrals)</title>
+<style>
+  :root {
+    --bg: #0F1117; --raised: #171923; --border: rgba(255,255,255,0.08);
+    --text: #F0F0F5; --text-mute: #9CA3AF; --text-dim: #6B7280;
+    --coral: #FF6B35; --coral-bg: rgba(255,107,53,0.12); --sage: #86EFAC;
+    --red: #EF4444;
+  }
+  * { box-sizing: border-box; }
+  html, body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, Inter, sans-serif; font-size: 14px; line-height: 1.55; margin: 0; padding: 0; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 40px 32px 80px; }
+  h1 { font-family: Montserrat, -apple-system, sans-serif; font-weight: 700; font-size: 28px; letter-spacing: -0.4px; margin: 0 0 10px; }
+  h2 { font-family: Montserrat, -apple-system, sans-serif; font-weight: 600; font-size: 18px; letter-spacing: -0.2px; margin: 32px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .kicker { color: var(--coral); font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 6px; }
+  .lede { color: var(--text-mute); font-size: 14px; margin: 0 0 28px; padding: 16px 20px; background: var(--raised); border-radius: 10px; border: 1px solid var(--border); }
+  .lede strong { color: var(--text); }
+  .checklist { list-style: none; padding-left: 0; margin: 0; }
+  .checklist > li { padding: 10px 12px 10px 118px; margin: 4px 0; position: relative; background: transparent; border-radius: 8px; transition: background 150ms, border-color 150ms; border: 1px solid transparent; }
+  .checklist > li:hover { background: var(--raised); }
+  .checklist > li[data-status="pass"] { border-color: rgba(255,107,53,0.45); background: rgba(255,107,53,0.05); }
+  .checklist > li[data-status="fail"] { border-color: rgba(239,68,68,0.50); background: rgba(239,68,68,0.06); }
+  .checklist > li[data-status="pass"] .text { color: var(--text-dim); }
+  .checklist > li .vote { position: absolute; left: 10px; top: 8px; display: flex; gap: 4px; }
+  .checklist > li .vote button { width: 26px; height: 26px; border: 1.5px solid var(--text-dim); border-radius: 6px; background: transparent; color: var(--text-dim); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 0; transition: all 120ms; }
+  .checklist > li .vote button.pass:hover { border-color: var(--coral); color: var(--coral); }
+  .checklist > li .vote button.fail:hover { border-color: var(--red); color: var(--red); }
+  .checklist > li[data-status="pass"] .vote button.pass { background: var(--coral); border-color: var(--coral); color: white; }
+  .checklist > li[data-status="fail"] .vote button.fail { background: var(--red); border-color: var(--red); color: white; }
+  .checklist > li .num { position: absolute; left: 78px; top: 13px; display: inline-block; width: 30px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; font-weight: 600; color: var(--coral); text-align: right; letter-spacing: 0; }
+  .checklist > li .text { display: block; font-weight: 600; }
+  .checklist > li .note-row { margin-top: 8px; display: none; }
+  .checklist > li[data-status="pass"] .note-row, .checklist > li[data-status="fail"] .note-row { display: block; }
+  .checklist > li .note-row input { width: 100%; padding: 6px 10px; background: var(--bg); color: var(--text); border: 1px solid rgba(255,107,53,0.35); border-radius: 6px; font-family: inherit; font-size: 13px; }
+  .checklist > li[data-status="fail"] .note-row input { border-color: rgba(239,68,68,0.5); }
+  .checklist > li .note-row input::placeholder { color: var(--text-dim); }
+  .checklist > li .note-row input:focus { outline: none; border-color: var(--coral); }
+  .checklist > li[data-status="fail"] .note-row input:focus { border-color: var(--red); }
+  .steps { list-style: none; padding: 0; margin: 8px 0 0 0; }
+  .steps li { position: relative; padding: 4px 0 4px 42px; margin: 0; color: var(--text); font-size: 13px; line-height: 1.5; background: transparent; border: none; }
+  .steps li::before { content: attr(data-sub); position: absolute; left: 0; top: 4px; width: 34px; text-align: right; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; font-weight: 600; color: var(--text-mute); letter-spacing: 0; }
+  .checklist > li[data-status="pass"] .steps li, .checklist > li[data-status="pass"] .steps li::before { color: var(--text-dim); }
+  code { background: var(--coral-bg); padding: 1px 6px; border-radius: 4px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; color: var(--coral); }
+  .console-block { background: var(--bg); border: 1px solid rgba(239,68,68,0.35); border-radius: 6px; padding: 8px 10px; margin: 6px 0 0 42px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; color: var(--text-mute); white-space: pre-wrap; word-break: break-all; }
+  .oos { background: var(--raised); padding: 16px 20px; border-radius: 10px; border: 1px solid var(--border); margin: 28px 0; }
+  .oos h3 { font-family: Montserrat, sans-serif; font-weight: 600; font-size: 13px; color: var(--text-dim); margin: 0 0 8px; letter-spacing: 0.3px; text-transform: uppercase; }
+  .oos ul { margin: 0; padding-left: 20px; color: var(--text-mute); font-size: 13px; }
+  .oos li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">SEC-5 + SEC-6 &middot; portal hardening</div>
+  <h1>Auth, redirects, payments, and referrals hardening</h1>
+
+  <p class="lede">
+    Six security findings closed in one wave on <code>web-portal/</code>. <strong>(H-6)</strong> <code>/auth/sign-out</code> is now POST-only &mdash; no more CSRF-via-<code>&lt;img&gt;</code> logout. <strong>(H-7)</strong> <code>safeNext()</code> is allowlist-based &mdash; magic-link <code>?next=/auth/sign-out</code> bounce blocked. <strong>(H-8)</strong> <code>/credits/return</code> branches on the actual <code>pending_payments</code> status &mdash; no more "Payment received" lying about cancelled / failed / fake refs. <strong>(H-9)</strong> <code>/credits/purchase</code> rejects cross-origin POSTs via Origin header allowlist. <strong>(H-10)</strong> <code>/api/referral/regenerate</code> is now owner-only. <strong>(L-P5)</strong> <code>auth/callback</code> referral-claim errors are now logged instead of silently swallowed. <strong>6 items.</strong>
+  </p>
+
+  <h2>1 &middot; Sign-out is POST-only (H-6)</h2>
+  <ul class="checklist">
+    <li data-num="1" data-status="">
+      <div class="vote"><button class="pass" type="button" aria-label="Pass 1">&check;</button><button class="fail" type="button" aria-label="Fail 1">&times;</button></div>
+      <span class="num">1.</span>
+      <span class="text">Sign out via the header menu &mdash; method is POST, lands on <code>/</code>.</span>
+      <ol class="steps">
+        <li data-sub="1.1">Sign in to <code>https://manage.homefit.studio</code>.</li>
+        <li data-sub="1.2">Open Safari devtools &rarr; Network tab. Filter by <em>Doc</em>.</li>
+        <li data-sub="1.3">Click your account chip in the top right &rarr; <strong>Sign out</strong>.</li>
+        <li data-sub="1.4">In Network tab, find the request to <code>/auth/sign-out</code>. Confirm: <strong>Method = POST</strong>, <strong>Status = 303 (or 200)</strong>, response <code>Location: /</code>.</li>
+        <li data-sub="1.5">You should land on the public landing page (<code>/</code>) and be signed out.</li>
+      </ol>
+      <div class="note-row"><input type="text" class="note" placeholder=""></div>
+    </li>
+    <li data-num="2" data-status="">
+      <div class="vote"><button class="pass" type="button" aria-label="Pass 2">&check;</button><button class="fail" type="button" aria-label="Fail 2">&times;</button></div>
+      <span class="num">2.</span>
+      <span class="text">GET on <code>/auth/sign-out</code> is rejected with 405.</span>
+      <ol class="steps">
+        <li data-sub="2.1">Sign back in to <code>https://manage.homefit.studio</code>.</li>
+        <li data-sub="2.2">Open the JavaScript console (Option-Cmd-C in Safari).</li>
+        <li data-sub="2.3">Run: <code>fetch('/auth/sign-out', {method:'GET'}).then(r =&gt; console.log('status', r.status))</code>.</li>
+        <li data-sub="2.4">Confirm the printed status is <strong>405</strong> (Method Not Allowed). Anything else &mdash; especially 200 / 303 with you logged out &mdash; is a FAIL.</li>
+        <li data-sub="2.5">Refresh the page. You should still be signed in.</li>
+      </ol>
+      <div class="note-row"><input type="text" class="note" placeholder=""></div>
+    </li>
+  </ul>
+
+  <h2>2 &middot; safeNext allowlist (H-7)</h2>
+  <ul class="checklist">
+    <li data-num="3" data-status="">
+      <div class="vote"><button class="pass" type="button" aria-label="Pass 3">&check;</button><button class="fail" type="button" aria-label="Fail 3">&times;</button></div>
+      <span class="num">3.</span>
+      <span class="text">Magic-link <code>?next=/auth/sign-out</code> does NOT log the user out.</span>
+      <ol class="steps">
+        <li data-sub="3.1">Sign in to <code>https://manage.homefit.studio</code> in one tab.</li>
+        <li data-sub="3.2">In the same tab navigate to <code>https://manage.homefit.studio/auth/callback?next=/auth/sign-out</code>.</li>
+        <li data-sub="3.3">Note: this won't run the OAuth code-exchange branch (no <code>?code=</code>), but the redirect target is still computed via <code>safeNext()</code>.</li>
+        <li data-sub="3.4">Confirm you land on <code>/dashboard</code> (or <code>/</code> if not the bootstrap branch) and are <strong>still signed in</strong>.</li>
+        <li data-sub="3.5">Repeat with <code>?next=https://evil.example/path</code>. Should also land on <code>/dashboard</code>, not on the external site.</li>
+        <li data-sub="3.6">Sanity check the legit case: <code>?next=/credits</code> should still redirect you to <code>/credits</code>.</li>
+      </ol>
+      <div class="note-row"><input type="text" class="note" placeholder=""></div>
+    </li>
+  </ul>
+
+  <h2>3 &middot; <code>/credits/return</code> truthful UX (H-8)</h2>
+  <ul class="checklist">
+    <li data-num="4" data-status="">
+      <div class="vote"><button class="pass" type="button" aria-label="Pass 4">&check;</button><button class="fail" type="button" aria-label="Fail 4">&times;</button></div>
+      <span class="num">4.</span>
+      <span class="text"><code>?pid=fake</code> shows "Payment session not found", not "Payment received".</span>
+      <ol class="steps">
+        <li data-sub="4.1">Signed in, navigate to <code>https://manage.homefit.studio/credits/return?pid=fake-pid-not-real</code>.</li>
+        <li data-sub="4.2">The page heading must read <strong>Payment session not found</strong> (red border on the panel).</li>
+        <li data-sub="4.3">CTAs visible: <strong>Try again</strong> (links to <code>/credits</code>) and <strong>Back to dashboard</strong>.</li>
+        <li data-sub="4.4">FAIL conditions: heading says "Payment received", or the panel has the green/coral celebratory styling, or it claims credits were added.</li>
+        <li data-sub="4.5">Bonus: navigate to <code>/credits/return</code> with no <code>?pid=</code> &mdash; should show "Awaiting payment confirmation" (legacy fallback copy), not "Payment session not found".</li>
+      </ol>
+      <div class="note-row"><input type="text" class="note" placeholder=""></div>
+    </li>
+  </ul>
+
+  <h2>4 &middot; <code>/credits/purchase</code> Origin allowlist (H-9)</h2>
+  <ul class="checklist">
+    <li data-num="5" data-status="">
+      <div class="vote"><button class="pass" type="button" aria-label="Pass 5">&check;</button><button class="fail" type="button" aria-label="Fail 5">&times;</button></div>
+      <span class="num">5.</span>
+      <span class="text">Cross-origin POST to <code>/credits/purchase</code> is rejected with 403.</span>
+      <ol class="steps">
+        <li data-sub="5.1">Open a tab on a non-portal page (e.g. <code>https://example.com</code>) so the Origin header won't be the portal's.</li>
+        <li data-sub="5.2">Open the JavaScript console.</li>
+        <li data-sub="5.3">Run the fetch below. <code>credentials: 'include'</code> is the worst-case attacker shape (cookie auth carried).</li>
+      </ol>
+      <pre class="console-block">fetch('https://manage.homefit.studio/credits/purchase', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: 'bundle=bundle_50&amp;practice=00000000-0000-0000-0000-000000000000'
+}).then(r =&gt; r.text().then(t =&gt; console.log(r.status, t)))</pre>
+      <ol class="steps">
+        <li data-sub="5.4">Confirm console prints <strong>403</strong> with body <code>{"error":"forbidden origin"}</code>. <strong>FAIL</strong> if 401 (auth check ran ahead of origin), 400 (body parsing ran ahead of origin), or any 2xx.</li>
+        <li data-sub="5.5">Sanity: from inside <code>https://manage.homefit.studio/credits</code>, the real Buy form must still work. (Just click a Buy button on the credits page if your account has owner role &mdash; it should redirect to PayFast as usual.)</li>
+      </ol>
+      <div class="note-row"><input type="text" class="note" placeholder=""></div>
+    </li>
+  </ul>
+
+  <h2>5 &middot; <code>/api/referral/regenerate</code> owner-gate (H-10)</h2>
+  <ul class="checklist">
+    <li data-num="6" data-status="">
+      <div class="vote"><button class="pass" type="button" aria-label="Pass 6">&check;</button><button class="fail" type="button" aria-label="Fail 6">&times;</button></div>
+      <span class="num">6.</span>
+      <span class="text">Non-owner practitioner gets 403 from <code>/api/referral/regenerate</code>; owner still gets 200.</span>
+      <ol class="steps">
+        <li data-sub="6.1">Sign in as a practitioner who is a <strong>non-owner</strong> member of a multi-member practice. (If no such practice exists, create one: have an owner-account invite a second account via <code>/members</code>; sign in as the invitee.)</li>
+        <li data-sub="6.2">Open the JavaScript console on <code>https://manage.homefit.studio/network</code>.</li>
+        <li data-sub="6.3">Grab the practice id from the URL or page (<code>?practice=&lt;uuid&gt;</code>) and run:</li>
+      </ol>
+      <pre class="console-block">fetch('/api/referral/regenerate', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ practiceId: '&lt;your-practice-id&gt;' })
+}).then(r =&gt; r.text().then(t =&gt; console.log(r.status, t)))</pre>
+      <ol class="steps">
+        <li data-sub="6.4">Expect <strong>403</strong> with body <code>{"error":"forbidden"}</code>.</li>
+        <li data-sub="6.5">Sign out, sign in as the OWNER of the same practice. Run the same fetch. Expect <strong>200</strong> with body <code>{"code":"&lt;new-7-char-slug&gt;"}</code>.</li>
+        <li data-sub="6.6">FAIL conditions: practitioner gets 200 / 500 / silent success; or owner gets 403.</li>
+      </ol>
+      <div class="note-row"><input type="text" class="note" placeholder=""></div>
+    </li>
+  </ul>
+
+  <h2>6 &middot; Referral-claim errors are logged (L-P5)</h2>
+  <ul class="checklist">
+    <li data-num="7" data-status="">
+      <div class="vote"><button class="pass" type="button" aria-label="Pass 7">&check;</button><button class="fail" type="button" aria-label="Fail 7">&times;</button></div>
+      <span class="num">7.</span>
+      <span class="text">Vercel function logs show <code>[referral-claim]</code> when claim fails.</span>
+      <ol class="steps">
+        <li data-sub="7.1">This is a regression-only check &mdash; in normal operation referral claim succeeds and nothing is logged.</li>
+        <li data-sub="7.2">Open <a href="https://vercel.com/carlheinmosterts-projects/homefit-web-portal/logs" target="_blank">Vercel logs for the portal</a>.</li>
+        <li data-sub="7.3">Filter by source = <strong>Functions</strong>. The <code>/auth/callback</code> route is the relevant one.</li>
+        <li data-sub="7.4">Verify there are no PRE-EXISTING <code>[referral-claim]</code> log lines (since no one has triggered a failing claim yet).</li>
+        <li data-sub="7.5">PASS = log scaffolding is in place (no syntax errors broke the route, signups still complete). FAIL = signing up via <code>/r/{code}</code> 500s, or no log scaffolding visible if a known-bad referral is used.</li>
+        <li data-sub="7.6">Optional manual repro: in browser devtools, set cookie <code>homefit_referral_code=ZZZZZZZ</code> (a code that doesn't exist) before signing up. After signup, check Vercel logs for <code>[referral-claim]</code> with the underlying error.</li>
+      </ol>
+      <div class="note-row"><input type="text" class="note" placeholder=""></div>
+    </li>
+  </ul>
+
+  <div class="oos">
+    <h3>Out of scope &mdash; deferred to next wave</h3>
+    <ul>
+      <li>Rate-limiting on <code>/api/referral/regenerate</code> &mdash; needs Upstash KV (separate wave).</li>
+      <li>CSRF tokens on <code>/credits/purchase</code> &mdash; Origin check is sufficient mitigation given SameSite=Lax cookies.</li>
+      <li>Other portal-audit findings (M-P1..M-P5, remaining L-P*) &mdash; out of scope for this wave; tracked in <code>docs/security-perf-audit-2026-04-29.md</code>.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function() {
+  var SLUG = 'wave-sec-portal-hardening.results.json';
+  var API  = 'http://localhost:3457/api/test-results/' + SLUG;
+  var state = { items: {} };
+
+  // Load existing state
+  fetch('/test-scripts/' + SLUG, { cache: 'no-store' })
+    .then(function(r) { return r.ok ? r.json() : { items: {} }; })
+    .then(function(data) {
+      state = data || { items: {} };
+      applyState();
+    })
+    .catch(function() {});
+
+  function applyState() {
+    document.querySelectorAll('.checklist > li').forEach(function(li) {
+      var num = li.getAttribute('data-num');
+      var item = state.items[num];
+      if (item) {
+        li.setAttribute('data-status', item.status);
+        var note = li.querySelector('.note');
+        if (note && item.note) note.value = item.note;
+      }
+    });
+  }
+
+  function persist() {
+    fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+    }).catch(function() {});
+  }
+
+  document.querySelectorAll('.checklist > li').forEach(function(li) {
+    var num = li.getAttribute('data-num');
+
+    li.querySelector('.vote .pass').addEventListener('click', function() {
+      li.setAttribute('data-status', 'pass');
+      if (!state.items[num]) state.items[num] = {};
+      state.items[num].status = 'pass';
+      persist();
+    });
+
+    li.querySelector('.vote .fail').addEventListener('click', function() {
+      li.setAttribute('data-status', 'fail');
+      if (!state.items[num]) state.items[num] = {};
+      state.items[num].status = 'fail';
+      persist();
+    });
+
+    var note = li.querySelector('.note');
+    if (note) {
+      var debounce;
+      note.addEventListener('input', function() {
+        clearTimeout(debounce);
+        if (!state.items[num]) state.items[num] = {};
+        state.items[num].note = note.value;
+        debounce = setTimeout(persist, 400);
+      });
+    }
+  });
+})();
+</script>
+</body>
+</html>
