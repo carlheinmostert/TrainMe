@@ -7,8 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-  <!-- Open Graph / WhatsApp link preview -->
-  <!-- TODO_SUPABASE: Populate these dynamically via edge function or SSR -->
+  <!-- Open Graph / WhatsApp link preview.
+       OG metadata is rewritten per-plan by web-player/middleware.js
+       (Vercel Edge Middleware) on every bot request to /p/:planId. The
+       static values below are the fallback for non-bot human requests
+       and for local dev (where middleware doesn't run). -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="Your Exercise Plan — homefit.studio">
   <meta property="og:description" content="Open your personalized exercise plan">
@@ -489,6 +492,13 @@
     </footer>
   </div>
 
+  <!-- Build-time Supabase config — emitted by web-player/build.sh on
+       every Vercel deploy. Populates window.HOMEFIT_CONFIG with the
+       per-branch Supabase URL + publishable key from env vars. Loaded
+       BEFORE api.js so the constants are populated before any RPC call.
+       Gracefully missing in local dev / embedded WebView — api.js falls
+       back to known prod values in that case. -->
+  <script src="/config.js"></script>
   <!-- Data-access layer — MUST load before app.js. The web player's entire
        Supabase surface lives in api.js; app.js is forbidden from calling
        fetch('.../rest/v1/...') directly. See docs/DATA_ACCESS_LAYER.md. -->
