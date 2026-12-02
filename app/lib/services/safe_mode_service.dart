@@ -66,6 +66,25 @@ class SafeModeService extends ChangeNotifier {
   /// mount but a fix lands a few seconds later.
   Timer? _retryTimer;
 
+  /// Monotonically-increasing generation token. Bumped by [forceActive]
+  /// and [reset] so any in-flight [checkLocation] can detect that its
+  /// captured generation is stale and bail before stomping a newer
+  /// state transition.
+  ///
+  /// Why: `checkLocation` awaits a GPS fix (up to 8 s) then an RPC.
+  /// During those awaits, the practitioner can flip the Studio "Safe
+  /// Mode" toggle (calling `forceActive`) — without the token check,
+  /// the in-flight `checkLocation` would proceed to `_setState(notInZone)`
+  /// and silently overwrite the just-set manual state. The banner would
+  /// appear for a few seconds then vanish.
+  ///
+  /// Pattern: each `checkLocation` captures `final myGen = _generation`
+  /// at entry, and before every `_setState` call it asserts
+  /// `if (myGen != _generation) return`. Two concurrent `checkLocation`
+  /// calls are also handled — the earlier-starting one bails when the
+  /// later one bumps the token.
+  int _generation = 0;
+
   /// True iff the active surface is inside an enforcing premises OR a
   /// manual toggle has been engaged.
   bool get isActive => _state.isActive;
