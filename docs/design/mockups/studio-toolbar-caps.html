@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Studio toolbar — CAPS</title>
+<style>
+  :root {
+    --bg: #0F1117;
+    --surface: #1A1D26;
+    --surface-raised: #242833;
+    --surface-border: #2A2F3A;
+    --coral: #FF6B35;
+    --coral-dim: rgba(255, 107, 53, 0.30);
+    --text: #E5E7EB;
+    --text-secondary: #9CA3AF;
+    --text-muted: #6B7280;
+    --rest: #86EFAC;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  body {
+    min-height: 100vh;
+    padding: 32px 24px 64px;
+    line-height: 1.45;
+  }
+  h1 {
+    font-family: 'Montserrat', system-ui, sans-serif;
+    font-weight: 700;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+    margin-bottom: 6px;
+  }
+  .lead {
+    color: var(--text-secondary);
+    font-size: 13px;
+    max-width: 680px;
+    margin-bottom: 32px;
+  }
+  .section-label {
+    font-family: 'Montserrat', system-ui, sans-serif;
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    max-width: 980px;
+    margin-bottom: 32px;
+  }
+  @media (max-width: 760px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .card h2 {
+    font-family: 'Montserrat', system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .card p {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+  .device {
+    background: #000;
+    border: 2px solid #2A2F3A;
+    border-radius: 28px;
+    padding: 14px 8px 16px;
+  }
+  /* ============ BEFORE — current toolbar ============ */
+  .before-stack { display: flex; flex-direction: column; gap: 4px; }
+  .stats-strip {
+    padding: 6px 16px 2px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
+  .stats-strip .lock-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .stats-strip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rest); }
+  .subtitle-row {
+    padding: 4px 16px 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--surface-border);
+  }
+  .toolbar-before {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 12px;
+    gap: 4px;
+  }
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+    flex: 0 0 auto;
+  }
+  .icon-btn.dim { color: rgba(229, 231, 235, 0.45); }
+  .pill-before {
+    display: flex;
+    align-items: center;
+    background: var(--surface-raised);
+    border-radius: 12px;
+    padding: 0 10px;
+  }
+  .triangle {
+    width: 10px;
+    height: 14px;
+    margin: 0 2px;
+    background: var(--coral);
+    clip-path: polygon(0 0, 0 100%, 100% 50%);
+  }
+  .triangle.dim { background: var(--coral-dim); }
+  .spacer { flex: 1; }
+  /* ============ AFTER — AppBar + CAPS toolbar ============ */
+  .appbar-after {
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--surface-border);
+  }
+  .appbar-title {
+    flex: 1;
+    text-align: center;
+    font-family: 'Montserrat', system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.01em;
+    border-bottom: 1px dashed rgba(229, 231, 235, 0.40);
+    margin: 0 8px;
+    padding-bottom: 1px;
+  }
+  .appbar-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--coral);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .body-placeholder {
+    height: 320px;
+    background: linear-gradient(180deg, transparent 0%, rgba(255,255,255,0.02) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-style: italic;
+  }
+  .toolbar-after {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 12px 14px;
+  }
+  .pill-after {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface-raised);
+    border-radius: 999px;
+    padding: 8px 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  }
+  .caps-cell {
+    width: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .caps-cell .glyph {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.30);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+  }
+  .caps-cell.dim .glyph { color: rgba(229, 231, 235, 0.40); }
+  .caps-cell .label {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .caps-cell.dim .label { color: rgba(156, 163, 175, 0.55); }
+  .caps-divider {
+    width: 6px;
+    height: 36px;
+    margin-top: -16px; /* center on glyph row, not the column */
+    color: var(--coral);
+    opacity: 0.85;
+    display: flex;
+    align-items: center;
+  }
+  .caps-divider svg { display: block; }
+  .caps-divider.dim { opacity: 0.30; }
+  .appbar-icon {
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+    flex: 0 0 auto;
+  }
+  /* Annotations */
+  .annotations {
+    margin-top: 18px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    line-height: 1.55;
+  }
+  .annotations ul { padding-left: 16px; }
+  .annotations li { margin-bottom: 3px; }
+  .annotations strong { color: var(--text); font-weight: 600; }
+  .legend {
+    margin-top: 24px;
+    padding: 16px 18px;
+    background: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    max-width: 980px;
+    line-height: 1.6;
+  }
+  .legend strong { color: var(--text); font-weight: 600; }
+  .legend code {
+    background: var(--surface-raised);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px;
+    color: var(--coral);
+  }
+</style>
+</head>
+<body>
+
+<h1>Studio bottom toolbar — CAPS proposal</h1>
+<p class="lead">
+  Side-by-side comparison: today's stacked Studio chrome (stats + subtitle + toolbar) versus the proposed clean CAPS toolbar after item&nbsp;#4 strips the chrome above and item&nbsp;#2 moves the title to a top AppBar.
+  &nbsp; Renames: <strong>Camera → Capture</strong>, <strong>Refine → Adjust</strong>. Acronym: <strong>CAPS</strong>.
+</p>
+
+<div class="grid">
+
+  <!-- ===================== BEFORE ===================== -->
+  <div>
+    <div class="section-label">Before — today</div>
+    <div class="card">
+      <h2>Stacked: stats / subtitle / toolbar</h2>
+      <p>Three vertically-stacked rows above the workflow pill. Back arrow lives inside the toolbar.</p>
+      <div class="device">
+        <div class="before-stack">
+
+          <div class="stats-strip">
+            <div>First opened 5 May · Last opened 5 May</div>
+            <div class="lock-row">
+              <span class="dot"></span>
+              <span>Free Edits · 13d 4h left</span>
+            </div>
+          </div>
+
+          <div class="subtitle-row">5 May 2026 14:30 · Melissa</div>
+
+          <div class="toolbar-before">
+            <!-- Back -->
+            <span class="icon-btn" aria-label="Back">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            </span>
+            <div class="pill-before">
+              <!-- Camera -->
+              <span class="icon-btn" aria-label="Camera">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3l1.5-2h9L18 7h3v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              </span>
+              <span class="triangle"></span>
+              <!-- Preview -->
+              <span class="icon-btn dim" aria-label="Preview">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none"/></svg>
+              </span>
+              <span class="triangle dim"></span>
+              <!-- Publish -->
+              <span class="icon-btn dim" aria-label="Publish">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 16.5a3.5 3.5 0 0 1 .4-6.97 5 5 0 0 1 9.7-1.2 4 4 0 0 1 .9 7.92"/><line x1="12" y1="11" x2="12" y2="18"/><polyline points="9,14 12,11 15,14"/></svg>
+              </span>
+              <span class="triangle dim"></span>
+              <!-- Share -->
+              <span class="icon-btn dim" aria-label="Share">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11v8a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 19v-8"/><polyline points="8.5,7 12,3.5 15.5,7"/><line x1="12" y1="3.5" x2="12" y2="14"/></svg>
+              </span>
+            </div>
+            <span class="spacer"></span>
+            <!-- Settings -->
+            <span class="icon-btn" aria-label="Settings">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div class="annotations">
+        <ul>
+          <li>3 vertical rows above the toolbar (stats, subtitle, separator)</li>
+          <li>Back arrow lives in the toolbar (redundant once AppBar lands)</li>
+          <li>Pill has a 12px corner radius — reads "rounded square"</li>
+          <li>4 workflow icons today; the 5th (Adjust) doesn't have a home yet</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== AFTER ===================== -->
+  <div>
+    <div class="section-label">After — proposed</div>
+    <div class="card">
+      <h2>CAPS — single clean strip</h2>
+      <p>Stats moved into Settings → Statistics tab. Title + back + gear all live in the top AppBar. The bottom is JUST the workflow — 5 labelled icons in a fully-rounded pill, centered.</p>
+      <div class="device">
+
+        <!-- AppBar with back / title / gear -->
+        <div class="appbar-after">
+          <span class="appbar-back" aria-label="Back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15,6 9,12 15,18"/></svg>
+            Melissa
+          </span>
+          <span class="appbar-title">5 May 2026 14:30</span>
+          <span class="appbar-icon" aria-label="Settings">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+        </div>
+
+        <!-- Body placeholder (exercise list, etc.) -->
+        <div class="body-placeholder">
+          (exercise list lives here)
+        </div>
+
+        <!-- Bottom toolbar — JUST the CAPS pill, centered -->
+        <div class="toolbar-after">
+          <div class="pill-after">
+
+            <!-- Capture -->
+            <div class="caps-cell">
+              <div class="glyph">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3l1.5-2h9L18 7h3v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              </div>
+              <div class="label">Capture</div>
+            </div>
+
+            <div class="caps-divider">
+              <svg width="6" height="14" viewBox="0 0 6 14"><polygon points="0,0 0,14 6,7" fill="currentColor"/></svg>
+            </div>
+
+            <!-- Adjust -->
+            <div class="caps-cell">
+              <div class="glyph">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="7" x2="19" y2="7"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="17" x2="19" y2="17"/><circle cx="9" cy="7" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/><circle cx="11" cy="17" r="1.6" fill="currentColor"/></svg>
+              </div>
+              <div class="label">Adjust</div>
+            </div>
+
+            <div class="caps-divider dim">
+              <svg width="6" height="14" viewBox="0 0 6 14"><polygon points="0,0 0,14 6,7" fill="currentColor"/></svg>
+            </div>
+
+            <!-- Preview -->
+            <div class="caps-cell dim">
+              <div class="glyph">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none"/></svg>
+              </div>
+              <div class="label">Preview</div>
+            </div>
+
+            <div class="caps-divider dim">
+              <svg width="6" height="14" viewBox="0 0 6 14"><polygon points="0,0 0,14 6,7" fill="currentColor"/></svg>
+            </div>
+
+            <!-- Publish -->
+            <div class="caps-cell dim">
+              <div class="glyph">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 16.5a3.5 3.5 0 0 1 .4-6.97 5 5 0 0 1 9.7-1.2 4 4 0 0 1 .9 7.92"/><line x1="12" y1="11" x2="12" y2="18"/><polyline points="9,14 12,11 15,14"/></svg>
+              </div>
+              <div class="label">Publish</div>
+            </div>
+
+            <div class="caps-divider dim">
+              <svg width="6" height="14" viewBox="0 0 6 14"><polygon points="0,0 0,14 6,7" fill="currentColor"/></svg>
+            </div>
+
+            <!-- Share — three-dot network (Material Icons.share) -->
+            <div class="caps-cell dim">
+              <div class="glyph">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="18" cy="5" r="2.6"/>
+                  <circle cx="6" cy="12" r="2.6"/>
+                  <circle cx="18" cy="19" r="2.6"/>
+                  <line x1="8.4" y1="13.3" x2="15.6" y2="17.7"/>
+                  <line x1="15.6" y1="6.3" x2="8.4" y2="10.7"/>
+                </svg>
+              </div>
+              <div class="label">Share</div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+      <div class="annotations">
+        <ul>
+          <li><strong>AppBar carries all the chrome</strong> — back chevron with client name, dashed-underline editable session title, gear top-right (parity with Home where Help + Gear sit right)</li>
+          <li><strong>Bottom is purely workflow</strong> — single centered CAPS pill, nothing flanking it</li>
+          <li><strong>Fully-rounded pill</strong> — matches the help page's <code>rounded-full</code> style</li>
+          <li><strong>Each icon in its own dark sub-cell</strong> (<code>rgba(0,0,0,0.30)</code>) — same pattern as <code>ToolbarStrip</code> on /getting-started</li>
+          <li><strong>Labels under icons</strong> — uppercase, 10px, secondary text colour. Disabled cells dim both glyph + label</li>
+          <li><strong>Coral arrows kept</strong> as workflow gates — slim, between glyphs not between cells</li>
+          <li><strong>5 cells: Capture · Adjust · Preview · Publish · Share</strong> — CAPS reads left-to-right</li>
+          <li><strong>Total bottom-strip height ≈ 76px</strong> (vs ~118px today). AppBar adds back ~44px at the top, but it's load-bearing — replaces the stats strip + subtitle + back arrow</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="legend">
+  <strong>Open decisions to confirm before stacking:</strong>
+  <ul style="margin-top:8px; padding-left:18px;">
+    <li><strong>Adjust glyph.</strong> Mockup uses the dotted-list "tune" glyph from the help page. Alternatives: <code>Icons.tune</code> (sliders, what's currently used in the editor sheet) or <code>Icons.edit_note</code>. The help-page glyph reads as "edit a list of items" which fits the per-exercise refine flow nicely.</li>
+    <li><strong>Capture vs Camera.</strong> "Capture" matches the verb pattern of the other 4 (Adjust, Preview, Publish, Share — all verbs). "Camera" was a noun. The verb form is consistent and gives us CAPS.</li>
+    <li><strong>Workflow arrows.</strong> Mockup keeps slim coral arrows as the gate cue (so unpublished plans still "feel" gated at Publish→Share). Alternative: drop them, rely on dim labels alone. Cleaner but loses the directional read.</li>
+    <li><strong>Help page rename.</strong> The /getting-started page uses "Camera · Refine · Preview · Publish · Share". Adopting CAPS means a copy update in <code>web-portal/src/app/getting-started/page.tsx</code> and <code>_illustrations.tsx</code>. Fold into this stack item or split out?</li>
+    <li><strong>Gear-in-AppBar parity.</strong> Home AppBar (item #1) already has Help + Gear top-right. Studio AppBar now also has Gear top-right. <em>Client detail</em> AppBar (item #2) — should it ALSO have a gear top-right? Probably no — clients don't have plan-specific settings the way sessions do. Confirm.</li>
+  </ul>
+</div>
+
+</body>
+</html>
