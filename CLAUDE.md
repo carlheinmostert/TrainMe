@@ -170,6 +170,19 @@ Surfaces required to match:
 - **Offline-first** (Milestone K) — `SyncService` + cache tables (`cached_clients`, `cached_practices`, `cached_credit_balance`, `pending_ops`) + `connectivity_plus` listener + `upsert_client_with_id` RPC for client-generated UUIDs. All reads from cache; all client writes queued. Publish stays online-only.
 - **Line-drawing tuning LOCKED at v6** — `edgeThresholdLo=1, edgeThresholdHi=0.88, lineAlpha=0.96, backgroundDim=0.70`. See `VideoConverterChannel.swift` top-of-file comment; aesthetic signoff is load-bearing, don't tweak without explicit Carl sign-off.
 
+**Shipped 2026-04-29 — Security & performance hardening:**
+- **Full security + perf audit** at [docs/security-perf-audit-2026-04-29.md](docs/security-perf-audit-2026-04-29.md) (multi-agent, all surfaces). Found 6 Critical / 12 High across mobile + portal + player + Supabase. Audit critical scoreboard: 6 → **0 active** (C-5 sandbox-optimistic deferred for prod cutover). High: 12 → **4 remaining** (need DB-throttle wave + Upstash KV).
+- **Live in prod:**
+  - **SEC-1** (`supabase/schema_sec1_revoke_grants.sql`): REVOKE EXECUTE on `record_purchase_with_rebates` (credit forge), `sign_storage_url` (raw-archive bypass), `practice_credit_balance` (anon enumeration).
+  - **SEC-2** (`supabase/schema_sec2_function_repairs.sql`): 7 SECURITY DEFINER body rewrites — cross-tenant exercise write fix, restored consent backstop in `consume_credit` + `unlock_plan_for_edit`, `revoke_analytics_consent` session-plan match, dropped email-prefix fallback in anon path, race-safe Carl-sentinel claim, self-referral check via dual-membership.
+  - **SEC-2 hotfix** (`supabase/schema_sec2_hotfix_unlock_trainer_id.sql`): restored Wave 40.5 `trainer_id` invariant on `unlock_plan_for_edit`'s ledger INSERT.
+  - **PERF-2** (`supabase/schema_perf2_missing_indexes.sql`): 3 missing indexes — `practice_members.trainer_id`, `plan_issuances.plan_id`, partial `credit_ledger.plan_id`.
+  - **Vercel firewall rate limits**: `/p/*` 60/min, `/what-we-share` 60/min, `/r/*` 60/min, `/sign-up` 30/min, `/auth/callback` 30/min — all per IP. Manage via `vercel firewall rules list/edit/disable --cwd <project-dir>`.
+- **Committed locally on `claude/affectionate-liskov-4d6de0`, awaiting push:**
+  - **SEC-portal** (commit `000196f`): /auth/sign-out POST-only (CSRF fix), `safeNext` allowlist, /credits/return UX status-aware, Origin check on /credits/purchase, owner-gate /api/referral/regenerate, log referral-claim errors.
+  - **SEC-9 mobile** (commit `5ac573f`): `Runner.entitlements` declaring `NSFileProtectionComplete` (POPIA at-rest), biometric gate on `setPassword` via `local_auth`, sandbox-prefix path validation in every Swift channel that takes a Dart-supplied path, CSP header on `homefit-local://` scheme-handler responses.
+- **SEC-2 incident → memory rule:** the agent's `replace_plan_exercises` rewrite missed 7 columns (Wave 20 / 24 / 28 fields) because it sourced from a stale `supabase/*.sql` file. Out-of-band hotfixes `cb16b8d` + `88ca18a` restored them. Memory rule (`feedback_schema_migration_column_preservation.md`) updated: pre-flight `pg_get_functiondef(oid)` against the live DB before writing any `CREATE OR REPLACE FUNCTION` migration. The .sql files lag.
+
 **Shipped 2026-04-24:**
 - **Wave 22 — Photos three-treatment parity** — photos finally match videos. Mobile uploads raw color JPG to `raw-archive` (consent-gated) alongside the line-drawing JPG to `media`. `get_plan_full` returns 3 URLs per photo. Web player applies CSS `filter: grayscale(1) contrast(1.05)` on `<img class="is-grayscale">` for B&W (single source). `schema_wave22_photos_three_treatment.sql`.
 - **Wave 24 — Video reps per loop + retire DURATION PER REP UI** — practitioner records videos with N reps (default 3, was implicitly 1). Per-rep time always derives from `video_duration ÷ video_reps_per_loop`. Legacy `custom_duration_seconds` UI removed; column kept for legacy reads. New PACING field "REPS IN VIDEO" at top. Capture screen has "Aim for ~3 reps per video" hint. `schema_wave24_video_reps_per_loop.sql`. SQLite v25 → v26.
@@ -271,6 +284,8 @@ POPIA (South Africa) at minimum. Line drawings naturally de-identify clients —
 - `docs/BACKLOG_GOOGLE_SIGNIN.md` — Google Sign-In nonce-mismatch post-mortem + re-enablement paths
 - `docs/DATA_ACCESS_LAYER.md` — The binding rule on how each surface talks to Supabase (one file per surface, typed contracts, how to add a new RPC)
 - `docs/PENDING_DEVICE_TESTS.md` — Things landed on main that haven't been verified on Carl's iPhone yet
+- `docs/security-perf-audit-2026-04-29.md` — Comprehensive security + performance audit (2026-04-29) with status snapshot at the top showing what landed vs what's still open
+- `docs/sandbox-credits-pre-prod.md` — Provenance of the 9 sandbox-optimistic credit-ledger rows on Carl-owned practices (no real-money exposure; cleanup deferred to prod cutover)
 - `docs/design/project/index.html` — Design system doc (browsable)
 - `docs/design/project/components.md` — Component inventory + Design Rules R-01..R-08
 - `docs/design/project/voice.md` — Voice + tone, practitioner vocabulary, error-message formula
