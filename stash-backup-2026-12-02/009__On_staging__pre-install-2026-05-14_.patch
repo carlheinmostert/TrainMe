@@ -1,0 +1,128 @@
+diff --git a/app/assets/web-player/lobby.js b/app/assets/web-player/lobby.js
+index 1f9e2a3..428cf8b 100644
+--- a/app/assets/web-player/lobby.js
++++ b/app/assets/web-player/lobby.js
+@@ -1931,11 +1931,98 @@
+         closeSelfGrantModal();
+         return;
+       }
++      // Import sheet next.
++      if (isImportSheetOpen()) {
++        closeImportSheet();
++        return;
++      }
+       // Then the lobby settings popover.
+       if (isLobbySettingsPopoverOpen()) {
+         closeLobbySettingsPopover();
+       }
+     });
++
++    // ----- Import-to-app CTA (TestFlight v2 stub) -----
++    // Reveal the CTA whenever wireEvents runs (i.e. once the lobby is
++    // built). Submitting fires a polite "coming soon" toast — the
++    // plan_invitations + Resend magic-link backend ships in a follow-up
++    // PR. See docs/CLIENT_WORKOUTS_AND_CLASSES.md.
++    const importCta = document.getElementById('lobby-import-cta');
++    const importSheet = document.getElementById('lobby-import-sheet');
++    const importSend = document.getElementById('lobby-import-send');
++    const importInput = document.getElementById('lobby-import-email');
++    const toastEl = document.getElementById('lobby-toast');
++
++    if (importCta && !importCta._wired) {
++      importCta._wired = true;
++      importCta.hidden = false;
++      importCta.addEventListener('click', openImportSheet);
++    }
++
++    if (importSheet && !importSheet._wired) {
++      importSheet._wired = true;
++      importSheet.addEventListener('click', (evt) => {
++        if (evt.target.closest('[data-import-dismiss]')) {
++          closeImportSheet();
++        }
++      });
++    }
++
++    if (importSend && !importSend._wired) {
++      importSend._wired = true;
++      importSend.addEventListener('click', () => {
++        // Phase 1 (TestFlight v2): no backend yet. Show a polite
++        // coming-soon toast + dismiss the sheet so the user knows the
++        // tap landed.
++        showLobbyToast(
++          "Thanks! We'll let you know when import is live."
++        );
++        closeImportSheet();
++        if (importInput) importInput.value = '';
++      });
++    }
++
++    function openImportSheet() {
++      if (!importSheet) return;
++      importSheet.hidden = false;
++      importSheet.setAttribute('aria-hidden', 'false');
++      // Force a reflow before flipping the data-state so the slide-up
++      // transition actually animates from translateY(100%) → 0.
++      void importSheet.offsetHeight;
++      importSheet.dataset.state = 'visible';
++      // Focus the input on next tick so iOS keyboard reliably pops.
++      setTimeout(() => { if (importInput) importInput.focus(); }, 80);
++    }
++
++    function closeImportSheet() {
++      if (!importSheet) return;
++      importSheet.dataset.state = '';
++      importSheet.setAttribute('aria-hidden', 'true');
++      // Wait for the slide-out transition before flipping `hidden`,
++      // otherwise the panel snaps off-screen.
++      setTimeout(() => {
++        if (importSheet.dataset.state === '') importSheet.hidden = true;
++      }, 300);
++    }
++
++    function isImportSheetOpen() {
++      return importSheet && importSheet.dataset.state === 'visible';
++    }
++
++    function showLobbyToast(message) {
++      if (!toastEl) return;
++      toastEl.textContent = message;
++      toastEl.hidden = false;
++      void toastEl.offsetHeight;
++      toastEl.dataset.state = 'visible';
++      clearTimeout(toastEl._dismissTimer);
++      toastEl._dismissTimer = setTimeout(() => {
++        toastEl.dataset.state = '';
++        setTimeout(() => {
++          if (toastEl.dataset.state === '') toastEl.hidden = true;
++        }, 240);
++      }, 3200);
++    }
+   }
+ 
+   // ==========================================================================
+diff --git a/app/ios/Podfile.lock b/app/ios/Podfile.lock
+index 53b7b83..8fe7bb5 100644
+--- a/app/ios/Podfile.lock
++++ b/app/ios/Podfile.lock
+@@ -165,7 +165,7 @@ SPEC CHECKSUMS:
+   sign_in_with_apple: c5dcc141574c8c54d5ac99dd2163c0c72ad22418
+   sqflite_darwin: 20b2a3a3b70e43edae938624ce550a3cbf66a3d0
+   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
+-  video_player_avfoundation: dd410b52df6d2466a42d28550e33e4146928280a
++  video_player_avfoundation: 3453f792138786248960ca029747fcd9f318ef52
+   video_thumbnail: b637e0ad5f588ca9945f6e2c927f73a69a661140
+   webview_flutter_wkwebview: 8ebf4fded22593026f7dbff1fbff31ea98573c8d
+ 
+diff --git a/app/macos/Flutter/GeneratedPluginRegistrant.swift b/app/macos/Flutter/GeneratedPluginRegistrant.swift
+index c28667c..905cfb5 100644
+--- a/app/macos/Flutter/GeneratedPluginRegistrant.swift
++++ b/app/macos/Flutter/GeneratedPluginRegistrant.swift
+@@ -29,6 +29,6 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
+   SignInWithApplePlugin.register(with: registry.registrar(forPlugin: "SignInWithApplePlugin"))
+   SqflitePlugin.register(with: registry.registrar(forPlugin: "SqflitePlugin"))
+   UrlLauncherPlugin.register(with: registry.registrar(forPlugin: "UrlLauncherPlugin"))
+-  FVPVideoPlayerPlugin.register(with: registry.registrar(forPlugin: "FVPVideoPlayerPlugin"))
++  VideoPlayerPlugin.register(with: registry.registrar(forPlugin: "VideoPlayerPlugin"))
+   WebViewFlutterPlugin.register(with: registry.registrar(forPlugin: "WebViewFlutterPlugin"))
+ }

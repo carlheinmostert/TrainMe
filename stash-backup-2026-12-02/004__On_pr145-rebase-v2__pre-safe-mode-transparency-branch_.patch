@@ -1,0 +1,112 @@
+diff --git a/docs/test-scripts/2026-05-21-safe-mode.md b/docs/test-scripts/2026-05-21-safe-mode.md
+index afe8aaa..b82a606 100644
+--- a/docs/test-scripts/2026-05-21-safe-mode.md
++++ b/docs/test-scripts/2026-05-21-safe-mode.md
+@@ -50,8 +50,8 @@ Most of this section passed during yesterday's wave. Re-verify only if a regress
+ 
+ This entire section is displaced by Section J once Public Profile v2 lands. Skip unless you want to confirm the block has been REMOVED from /premises.
+ 
+-- [ ] **21.** Open /premises and confirm the "Public profile" `<details>` block is NO LONGER PRESENT.
+-- [ ] **22.** Public profile fields have all moved to `/public-profile?practice=<uuid>`.
++- [x] ~~**21.** Open /premises and confirm the "Public profile" `<details>` block is NO LONGER PRESENT.~~
++- [x] ~~**22.** Public profile fields have all moved to `/public-profile?practice=<uuid>`.~~
+ - [ ] ~~**23.** Slug validation rejects uppercase / spaces.~~ (legacy — re-verified in Section J)
+ - [ ] ~~**24.** Slug ≥ 3 chars enforced.~~ (legacy)
+ - [ ] ~~**25.** Blurb 280-char hard cap.~~ (legacy)
+@@ -65,29 +65,29 @@ This entire section is displaced by Section J once Public Profile v2 lands. Skip
+ 
+ Open `https://staging.session.homefit.studio/v/<your-slug>` in a fresh browser tab.
+ 
+-- [ ] **31.** Page loads at `staging.session.homefit.studio/v/{slug}` (verified by PR #401 redirect).
+-- [ ] **32.** Hero shows practice name + tagline (or fallback if unset).
+-- [ ] **33.** Fine-print paragraph reads cleanly — NO literal `{' '}` JSX-escape characters visible (CRITICAL F-C1 from review).
+-- [ ] **34.** Premises list shows each polygon with a static map thumbnail.
+-- [ ] **35.** "What we share" link goes to `/what-we-share` and back works via browser back.
+-- [ ] **36.** OG meta tags render correctly when the URL is pasted into a WhatsApp draft (preview shows practice name + tagline).
+-- [ ] **37.** Page is reachable when `public_profile_listed = true` and 404s when false.
+-- [ ] **38.** Service worker doesn't cache stale public-profile content (hard refresh shows latest edits within ~5s).
+-- [ ] **39.** Mobile Safari renders without layout shift on first paint.
++- [x] ~~**31.** Page loads at `staging.session.homefit.studio/v/{slug}` (verified by PR #401 redirect).~~
++- [x] ~~**32.** Hero shows practice name + tagline (or fallback if unset).~~
++- [x] ~~**33.** Fine-print paragraph reads cleanly — NO literal `{' '}` JSX-escape characters visible (CRITICAL F-C1 from review).~~
++- [x] ~~**34.** Premises list shows each polygon with a static map thumbnail.~~
++- [x] ~~**35.** "What we share" link goes to `/what-we-share` and back works via browser back.~~
++- [x] ~~**36.** OG meta tags render correctly when the URL is pasted into a WhatsApp draft (preview shows practice name + tagline).~~
++- [x] ~~**37.** Page is reachable when `public_profile_listed = true` and 404s when false.~~
++- [x] ~~**38.** Service worker doesn't cache stale public-profile content (hard refresh shows latest edits within ~5s).~~
++- [ ] **39. FAIL** — Mobile Safari: page doesn't scroll at all, bottom section unreachable. Desktop Safari (Mac): page loads scrolled down so header is obscured; zoom-out needed to see it. Two distinct symptoms.
+ - [ ] **40.** Lighthouse mobile score ≥ 85 on staging (smoke check, not a hard gate).
+ 
+ ## Section E — Mobile Safe Mode banner inside polygon
+ 
+ Carry the iPhone into one of your test polygons (or simulate by using `Debug → Set Location`). Open Camera mode.
+ 
+-- [ ] **41.** Coral "Safe Mode" banner appears at the top of the viewfinder when inside a polygon.
+-- [ ] **42.** Banner shows the premises name (e.g. "Home practice").
+-- [ ] **43.** Leaving the polygon → banner disappears within ~3s.
+-- [ ] **44.** Re-entering → banner reappears.
+-- [ ] **45.** Banner is visible in both portrait and landscape camera orientations.
+-- [ ] **46.** Banner does not overlap the shutter button or lens pills.
+-- [ ] **47.** Banner is preserved across Camera ↔ Studio page swipes (no flicker).
+-- [ ] **48.** GPS revocation in iOS Settings → banner disappears + a fallback chip appears explaining why.
++- [ ] **41. RE-FAIL** — On staging tip `861a791`, Banner B is NOT rendering. Only a low-contrast lowercase "safe mode" text appears near the status bar (likely iOS attribution from NSLocationWhenInUseUsageDescription, OR Banner B is clipped/hidden by camera-preview z-order). Stacked as S-10.
++- [ ] **42. FAIL** — Banner shows only "Safe Mode" with no premises name (stacked as S-4).
++- [ ] **43.** With camera open AND banner already active, walk OUT of the polygon → banner PERSISTS (camera-sticky per S-5 design).
++- [ ] **44.** Open camera OUTSIDE the polygon (no banner), then walk INTO the polygon → wait 30s → banner appears via the +30s recheck.
++- [x] ~~**45.** Banner is visible in both portrait and landscape camera orientations.~~
++- [x] ~~**46.** Banner does not overlap the shutter button or lens pills.~~
++- [x] ~~**47.** Banner is preserved across Camera ↔ Studio page swipes (no flicker).~~ (Pass-by-design — banner is intentionally Camera-only; underlying state persists in the singleton. Covered by S-5.)
++- [ ] **48.** With GPS revoked in iOS Settings, opening Camera shows a "Grant location access to use the camera" gate with a deep-link to iOS Settings. Capture buttons disabled. (Per S-6 design.)
+ 
+ ## Section F — Mobile Vision compositing
+ 
+diff --git a/docs/test-scripts/2026-05-22-safe-mode-redesign-wave.md b/docs/test-scripts/2026-05-22-safe-mode-redesign-wave.md
+index c40b3a7..93737ae 100644
+--- a/docs/test-scripts/2026-05-22-safe-mode-redesign-wave.md
++++ b/docs/test-scripts/2026-05-22-safe-mode-redesign-wave.md
+@@ -20,30 +20,30 @@ Open in CC Desktop preview pane (Cmd+Shift+V). Strike items as they pass (`- [x]
+ 
+ ## Pre-flight
+ 
+-- [ ] **1.** Launch app, confirm build SHA on home footer reads `bbce3e8 · staging`.
+-- [ ] **2.** Sign-in state preserved from previous build (no Sign-In screen).
+-- [ ] **3.** Staging tint visible on chrome.
++- [x] ~~**1.** Launch app, confirm build SHA on home footer reads `bbce3e8 · staging`.~~
++- [x] ~~**2.** Sign-in state preserved from previous build (no Sign-In screen).~~
++- [x] ~~**3.** Staging tint visible on chrome.~~
+ 
+ ## Clients header redesign + Safe Mode toggle
+ 
+-- [ ] **4.** Top-left header has the Safe Mode toggle icon (shield + two figures) next to the `person_add` icon.
+-- [ ] **5.** The row below the Clients/Classes/Workouts tabs is GONE — practice picker + credits pill removed. Only "Updated just now" sync line remains.
+-- [ ] **6.** Outside any polygon, tap Safe Mode toggle → state engages manual → persistent coral banner appears at top of screen.
+-- [ ] **7.** Tap again → toggle off → banner fades out (500ms).
+-- [ ] **8.** Step inside your home polygon → toggle automatically becomes locked (coral fill + small lock glyph in the corner).
+-- [ ] **9.** Tap the locked toggle → snackbar appears: "Enforced by your current premises" (or similar). State doesn't change.
++- [x] ~~**4.** Top-left header has the Safe Mode toggle icon (shield + two figures) next to the `person_add` icon.~~
++- [x] ~~**5.** The row below the Clients/Classes/Workouts tabs is GONE — practice picker + credits pill removed. Only "Updated just now" sync line remains.~~
++- [x] ~~**6.** Outside any polygon, tap Safe Mode toggle → state engages manual → persistent coral banner appears at top of screen.~~
++- [x] ~~**7.** Tap again → toggle off → banner fades out (500ms).~~
++- [x] ~~**8.** Step inside your home polygon → toggle automatically becomes locked (coral fill + small lock glyph in the corner).~~
++- [x] ~~**9.** Tap the locked toggle → snackbar appears: "Enforced by your current premises" (or similar). State doesn't change.~~
+ 
+ ## Settings practice picker
+ 
+-- [ ] **10.** Open Settings → practice row now has a chevron indicating it's interactive.
+-- [ ] **11.** Tap practice row → bottom-sheet picker opens → switch (if 2+ practices) → Settings row updates with new practice name.
++- [ ] **10. FAIL** — Settings practice row has no chevron, no visible interactivity cue. PR #422's agent gated the chevron on `2+ memberships`; if user has only one practice the row reverts to read-only display. Contradicts S-15 intent. Stacked as S-19.
++- [ ] **11. FAIL** — Tied to #10; row not tappable without chevron.
+ 
+ ## Persistent Safe Mode banner
+ 
+-- [ ] **12.** With Safe Mode active, banner appears at top of EVERY screen (Clients, Studio, Settings, editor sheet).
+-- [ ] **13.** Banner sub-line reads "Home · bystanders obscured" when auto-active in a polygon, "Manual · bystanders obscured" when manual.
+-- [ ] **14.** Banner has a subtle breathing pulse animation (~2.5s cycle).
+-- [ ] **15.** Banner is positioned below the iOS status bar, doesn't overlap the dynamic island or notch.
++- [x] ~~**12.** With Safe Mode active, banner appears at top of EVERY screen (Clients, Studio, Settings, editor sheet).~~
++- [x] ~~**13.** Banner sub-line reads "Home · bystanders obscured" when auto-active in a polygon, "Manual · bystanders obscured" when manual.~~
++- [x] ~~**14.** Banner has a subtle breathing pulse animation (~2.5s cycle).~~
++- [x] ~~**15.** Banner is positioned below the iOS status bar, doesn't overlap the dynamic island or notch.~~
+ 
+ ## Hysteresis + countdown
+ 

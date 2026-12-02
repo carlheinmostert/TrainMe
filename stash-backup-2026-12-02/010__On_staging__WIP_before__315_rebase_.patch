@@ -1,0 +1,70 @@
+diff --git a/app/ios/Podfile.lock b/app/ios/Podfile.lock
+index 53b7b83..8fe7bb5 100644
+--- a/app/ios/Podfile.lock
++++ b/app/ios/Podfile.lock
+@@ -165,7 +165,7 @@ SPEC CHECKSUMS:
+   sign_in_with_apple: c5dcc141574c8c54d5ac99dd2163c0c72ad22418
+   sqflite_darwin: 20b2a3a3b70e43edae938624ce550a3cbf66a3d0
+   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
+-  video_player_avfoundation: dd410b52df6d2466a42d28550e33e4146928280a
++  video_player_avfoundation: 3453f792138786248960ca029747fcd9f318ef52
+   video_thumbnail: b637e0ad5f588ca9945f6e2c927f73a69a661140
+   webview_flutter_wkwebview: 8ebf4fded22593026f7dbff1fbff31ea98573c8d
+ 
+diff --git a/app/macos/Flutter/GeneratedPluginRegistrant.swift b/app/macos/Flutter/GeneratedPluginRegistrant.swift
+index c28667c..905cfb5 100644
+--- a/app/macos/Flutter/GeneratedPluginRegistrant.swift
++++ b/app/macos/Flutter/GeneratedPluginRegistrant.swift
+@@ -29,6 +29,6 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
+   SignInWithApplePlugin.register(with: registry.registrar(forPlugin: "SignInWithApplePlugin"))
+   SqflitePlugin.register(with: registry.registrar(forPlugin: "SqflitePlugin"))
+   UrlLauncherPlugin.register(with: registry.registrar(forPlugin: "UrlLauncherPlugin"))
+-  FVPVideoPlayerPlugin.register(with: registry.registrar(forPlugin: "FVPVideoPlayerPlugin"))
++  VideoPlayerPlugin.register(with: registry.registrar(forPlugin: "VideoPlayerPlugin"))
+   WebViewFlutterPlugin.register(with: registry.registrar(forPlugin: "WebViewFlutterPlugin"))
+ }
+diff --git a/supabase/.temp/cli-latest b/supabase/.temp/cli-latest
+index 0455888..a333a1d 100644
+--- a/supabase/.temp/cli-latest
++++ b/supabase/.temp/cli-latest
+@@ -1 +1 @@
+-v2.90.0
+\ No newline at end of file
++v2.98.2
+\ No newline at end of file
+diff --git a/supabase/.temp/gotrue-version b/supabase/.temp/gotrue-version
+index 5bbfd4d..04aa78d 100644
+--- a/supabase/.temp/gotrue-version
++++ b/supabase/.temp/gotrue-version
+@@ -1 +1 @@
+-v2.188.1
+\ No newline at end of file
++v2.189.0
+\ No newline at end of file
+diff --git a/supabase/.temp/storage-migration b/supabase/.temp/storage-migration
+index 2494908..d5c3834 100644
+--- a/supabase/.temp/storage-migration
++++ b/supabase/.temp/storage-migration
+@@ -1 +1 @@
+-operation-ergonomics
+\ No newline at end of file
++optimize-existing-functions-again
+\ No newline at end of file
+diff --git a/supabase/.temp/storage-version b/supabase/.temp/storage-version
+index 14186a2..8daf6bb 100644
+--- a/supabase/.temp/storage-version
++++ b/supabase/.temp/storage-version
+@@ -1 +1 @@
+-v1.48.20
+\ No newline at end of file
++v1.58.1
+\ No newline at end of file
+diff --git a/web-player/.gitignore b/web-player/.gitignore
+index db371f1..fb4a356 100644
+--- a/web-player/.gitignore
++++ b/web-player/.gitignore
+@@ -8,3 +8,4 @@ config.js
+ 
+ # Vercel CLI link state — `vercel link --cwd web-player` writes here.
+ .vercel/
++.vercel

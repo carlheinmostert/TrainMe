@@ -1,0 +1,3511 @@
+diff --git a/app/lib/screens/capture_mode_screen.dart b/app/lib/screens/capture_mode_screen.dart
+index 55d0144..ea8d530 100644
+--- a/app/lib/screens/capture_mode_screen.dart
++++ b/app/lib/screens/capture_mode_screen.dart
+@@ -237,7 +237,6 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+   _LocationGateStatus _locationGateStatus = _LocationGateStatus.pending;
+   bool _retryingLocationGate = false;
+ 
+-
+   @override
+   void initState() {
+     super.initState();
+@@ -261,8 +260,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     // just need to surface the user-facing toast. Capture session
+     // can outlast a conversion (multiple captures queued); keep the
+     // subscription for the whole screen lifetime.
+-    _safeRejectionSub = ConversionService.instance.onSafeModeRejection
+-        .listen((rejection) {
++    _safeRejectionSub = ConversionService.instance.onSafeModeRejection.listen((
++      rejection,
++    ) {
+       if (!mounted) return;
+       _showSafeRejectionToast(rejection.reason);
+     });
+@@ -371,8 +371,7 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       // fire-and-forget future so we don't block the lifecycle
+       // callback, but still guard the controller from double-dispose
+       // via the local `controller` ref.
+-      final wasRecording =
+-          _isRecording || controller.value.isRecordingVideo;
++      final wasRecording = _isRecording || controller.value.isRecordingVideo;
+       if (wasRecording) {
+         _wasRecordingOnBackground = true;
+       }
+@@ -391,7 +390,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       });
+       _lockTargetController.reverse();
+ 
+-      unawaited(_teardownController(controller, salvageRecording: wasRecording));
++      unawaited(
++        _teardownController(controller, salvageRecording: wasRecording),
++      );
+     } else if (state == AppLifecycleState.resumed) {
+       // Re-evaluate the location permission gate. If the practitioner
+       // popped out to Settings → Location → enabled it, this lifecycle
+@@ -410,9 +411,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       }
+       if (_wasRecordingOnBackground && mounted) {
+         _wasRecordingOnBackground = false;
+-        ScaffoldMessenger.of(context).showSnackBar(
+-          const SnackBar(content: Text('Recording interrupted')),
+-        );
++        ScaffoldMessenger.of(
++          context,
++        ).showSnackBar(const SnackBar(content: Text('Recording interrupted')));
+       }
+     }
+   }
+@@ -443,9 +444,10 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       if (initial && permission == LocationPermission.denied) {
+         permission = await Geolocator.requestPermission();
+       }
+-      final granted = hasService &&
+-          (permission == LocationPermission.whileInUse
+-              || permission == LocationPermission.always);
++      final granted =
++          hasService &&
++          (permission == LocationPermission.whileInUse ||
++              permission == LocationPermission.always);
+       if (!mounted) return;
+       setState(() {
+         _locationGateStatus = granted
+@@ -467,10 +469,12 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+         final trainerId = AuthService.instance.currentUserId;
+         final practiceId = AuthService.instance.currentPracticeId.value;
+         if (trainerId != null && practiceId != null) {
+-          unawaited(SafeModeService.instance.refreshProfileGate(
+-            trainerId: trainerId,
+-            practiceId: practiceId,
+-          ));
++          unawaited(
++            SafeModeService.instance.refreshProfileGate(
++              trainerId: trainerId,
++              practiceId: practiceId,
++            ),
++          );
+         }
+       }
+     } finally {
+@@ -501,8 +505,7 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+           // normal stop-recording flow uses. Non-blocking w.r.t. the
+           // dispose below.
+           try {
+-            final exercise =
+-                await _persistCapture(xFile.path, MediaType.video);
++            final exercise = await _persistCapture(xFile.path, MediaType.video);
+             if (exercise != null && mounted) {
+               _onCaptureLanded(exercise);
+             }
+@@ -534,8 +537,7 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     // previous _initCamera() is still in flight, or a stale re-entry from
+     // didChangeAppLifecycleState. If a controller is already initialised
+     // we've nothing to do.
+-    if (_cameraController != null &&
+-        _cameraController!.value.isInitialized) {
++    if (_cameraController != null && _cameraController!.value.isInitialized) {
+       return;
+     }
+     try {
+@@ -545,7 +547,8 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       if (mounted) {
+         ScaffoldMessenger.of(context).showSnackBar(
+           const SnackBar(
+-              content: Text('Camera unavailable — check permissions')),
++            content: Text('Camera unavailable — check permissions'),
++          ),
+         );
+         widget.onExitToStudio();
+       }
+@@ -631,8 +634,7 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       // device will auto-pick the matching physical lens under the hood
+       // when the user later changes zoom via pinch or lens pills.
+       try {
+-        await controller
+-            .setZoomLevel(1.0.clamp(minZoom, maxZoom).toDouble());
++        await controller.setZoomLevel(1.0.clamp(minZoom, maxZoom).toDouble());
+       } catch (_) {
+         // Ignore — zoom not supported on this device.
+       }
+@@ -652,9 +654,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     } catch (e) {
+       debugPrint('Camera init failed: $e');
+       if (mounted) {
+-        ScaffoldMessenger.of(context).showSnackBar(
+-          SnackBar(content: Text('Camera failed: $e')),
+-        );
++        ScaffoldMessenger.of(
++          context,
++        ).showSnackBar(SnackBar(content: Text('Camera failed: $e')));
+         widget.onExitToStudio();
+       }
+     }
+@@ -891,12 +893,14 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+         // Fire-and-forget audit row. SyncService queues into
+         // `pending_ops` and flushes in the background; we never
+         // await the network here.
+-        unawaited(_recordCaptureAuditEvent(
+-          kind: 'photo',
+-          startedAt: shutterFiredAt,
+-          endedAt: null,
+-          exercise: exercise,
+-        ));
++        unawaited(
++          _recordCaptureAuditEvent(
++            kind: 'photo',
++            startedAt: shutterFiredAt,
++            endedAt: null,
++            exercise: exercise,
++          ),
++        );
+       }
+     } catch (e) {
+       // Silent failure — the count not incrementing is the signal.
+@@ -1017,19 +1021,22 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       return;
+     }
+ 
+-    // Safe Mode v2 (2026-05-23) — video Safe Mode doesn't ship in
+-    // this wave. Suppress the long-press-to-record gesture entirely
+-    // when Safe Mode is engaged. The banner in the top bar tells the
+-    // practitioner photos are the only option for now.
+-    try {
+-      if (SafeModeService.instance.isActive) {
+-        HomefitHaptics.light();
+-        _longPressActive = false;
+-        _pendingStopAfterStart = false;
+-        return;
+-      }
+-    } catch (_) {
+-      // Service not initialised — proceed.
++    // Safe Mode v2 video (2026-05-25) — videos are now supported
++    // under Safe Mode via the same face-recognition discriminator
++    // that ships for photos. The previous v2-wave block that
++    // suppressed video recording while Safe Mode was active has
++    // been lifted now that the native `applySafeModeV2ToVideo`
++    // pipeline lands the safe variant. The shared v2 gate
++    // ([_shouldGateOnSafeModeV2] + [_resolveSafeModeV2State]) still
++    // covers the "no embedding yet" branch and renders the
++    // [_SafeModeV2Banner] above the viewfinder, blocking capture
++    // (photo OR video) until the bound client's face embeddings are
++    // cached.
++    if (_shouldGateOnSafeModeV2() && !_resolveSafeModeV2State().isReady) {
++      HomefitHaptics.light();
++      _longPressActive = false;
++      _pendingStopAfterStart = false;
++      return;
+     }
+ 
+     // Best-effort haptic — iOS suppresses vibration while AVCaptureSession
+@@ -1044,7 +1051,8 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     // start; allowing the device to rotate mid-clip produces a clip
+     // with a single transform that no longer matches the latter half
+     // of the frames. Locking is the standard pattern.
+-    final isPortrait = MediaQuery.orientationOf(context) == Orientation.portrait;
++    final isPortrait =
++        MediaQuery.orientationOf(context) == Orientation.portrait;
+     final lockedSet = isPortrait
+         ? const {DeviceOrientation.portraitUp}
+         : const {
+@@ -1088,10 +1096,8 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       // hardware/build combos. Heavy is the next step up — coarser but
+       // unmistakably felt. Debug prints confirm via console that the
+       // timer actually fires and hasn't been cancelled early.
+-      _recordingTickTimer =
+-          Timer.periodic(const Duration(seconds: 1), (timer) {
+-        debugPrint(
+-            'haptic tick t=${DateTime.now().toIso8601String()}');
++      _recordingTickTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
++        debugPrint('haptic tick t=${DateTime.now().toIso8601String()}');
+         if (!mounted) {
+           timer.cancel();
+           return;
+@@ -1201,12 +1207,14 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+         // Fire-and-forget audit row. Skip if we somehow lost the
+         // start instant — the row would be misleading.
+         if (recordingStartedAt != null) {
+-          unawaited(_recordCaptureAuditEvent(
+-            kind: 'video',
+-            startedAt: recordingStartedAt,
+-            endedAt: recordingStoppedAt,
+-            exercise: exercise,
+-          ));
++          unawaited(
++            _recordCaptureAuditEvent(
++              kind: 'video',
++              startedAt: recordingStartedAt,
++              endedAt: recordingStoppedAt,
++              exercise: exercise,
++            ),
++          );
+         }
+       }
+     } catch (e) {
+@@ -1286,8 +1294,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       // wins per-field; SQLite stays the canonical store.
+       final clientId = widget.session.clientId;
+       if (clientId != null && clientId.isNotEmpty) {
+-        final cached =
+-            await SyncService.instance.storage.getCachedClientById(clientId);
++        final cached = await SyncService.instance.storage.getCachedClientById(
++          clientId,
++        );
+         StickyDefaults.primeFromSnapshot(
+           clientId,
+           cached?.clientExerciseDefaults ?? const <String, dynamic>{},
+@@ -1420,10 +1429,8 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       final enabled = await CaptureAutoSavePreference.isEnabled();
+       if (!enabled) return;
+       if (!await rawFile.exists()) return;
+-      final result =
+-          await OriginalVideoService.instance.saveToPhotos(rawFile);
+-      if (result == SaveToPhotosResult.permissionDenied &&
+-          !_denialChipShown) {
++      final result = await OriginalVideoService.instance.saveToPhotos(rawFile);
++      if (result == SaveToPhotosResult.permissionDenied && !_denialChipShown) {
+         _denialChipShown = true;
+         rootScaffoldMessengerKey.currentState?.showSnackBar(
+           const SnackBar(
+@@ -1482,9 +1489,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     } catch (e) {
+       debugPrint('Library import failed: $e');
+       if (mounted) {
+-        ScaffoldMessenger.of(context).showSnackBar(
+-          SnackBar(content: Text('Import failed: $e')),
+-        );
++        ScaffoldMessenger.of(
++          context,
++        ).showSnackBar(SnackBar(content: Text('Import failed: $e')));
+       }
+     }
+   }
+@@ -1572,21 +1579,23 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+                 if (!mounted) return;
+                 // Re-query the gate on return.
+                 final trainerId = AuthService.instance.currentUserId;
+-                final practiceId =
+-                    AuthService.instance.currentPracticeId.value;
++                final practiceId = AuthService.instance.currentPracticeId.value;
+                 if (trainerId != null && practiceId != null) {
+-                  unawaited(SafeModeService.instance.refreshProfileGate(
+-                    trainerId: trainerId,
+-                    practiceId: practiceId,
+-                  ));
++                  unawaited(
++                    SafeModeService.instance.refreshProfileGate(
++                      trainerId: trainerId,
++                      practiceId: practiceId,
++                    ),
++                  );
+                 }
+               },
+               onOpenPortal: () {
+-                unawaited(launchUrl(
+-                  Uri.parse(
+-                      'https://manage.homefit.studio/public-profile'),
+-                  mode: LaunchMode.externalApplication,
+-                ));
++                unawaited(
++                  launchUrl(
++                    Uri.parse('https://manage.homefit.studio/public-profile'),
++                    mode: LaunchMode.externalApplication,
++                  ),
++                );
+               },
+               onExitToStudio: widget.onExitToStudio,
+             ),
+@@ -1603,203 +1612,194 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     return OrientationLockGuard(
+       allowed: _allowedOrientations,
+       child: Container(
+-      color: Colors.black,
+-      child: Stack(
+-        fit: StackFit.expand,
+-        children: [
+-          _buildCameraPreview(),
+-
+-          // Top bar overlay — session name + corner controls
+-          Positioned(
+-            top: 0,
+-            left: 0,
+-            right: 0,
+-            child: SafeArea(
+-              bottom: false,
+-              child: Column(
+-                mainAxisSize: MainAxisSize.min,
+-                children: [
+-                  _buildTopBar(),
+-                  // Safe Mode "active" banner used to live here as
+-                  // `_SafeModeBanner`. As of the persistent-banner wave
+-                  // (2026-05-22) the banner is hoisted to the top of
+-                  // every route in `main.dart` via
+-                  // `PersistentSafeModeBanner` — so the practitioner
+-                  // sees the privacy promise on Clients, Studio,
+-                  // Settings, every screen, not just the camera. The
+-                  // rejection toast (Vision miss > 5%) remains here —
+-                  // it's a per-capture failure surface, not a global
+-                  // state cue.
+-                  // Safe Mode v2 (2026-05-23) — face-recognition
+-                  // gating banner. Only rendered when Safe Mode is
+-                  // active for a real client AND the v2 state isn't
+-                  // ready. Hard-fail per
+-                  // `feedback_no_silent_fallbacks` — the practitioner
+-                  // must take action to clear the banner before
+-                  // capture proceeds.
+-                  if (_shouldGateOnSafeModeV2()) ...[
+-                    Builder(builder: (context) {
+-                      final s = _resolveSafeModeV2State();
+-                      if (s.isReady) return const SizedBox.shrink();
+-                      return _SafeModeV2Banner(
+-                        state: s,
+-                        onSetFace: _openInlineAvatarFlow,
+-                        onPrepare: _retrySafeModeV2,
+-                        onRetry: _retrySafeModeV2,
+-                      );
+-                    }),
+-                  ],
+-                  if (_safeToastMessage != null)
+-                    _SafeModeRejectionToast(message: _safeToastMessage!),
+-                  // Safe Mode v2 (2026-05-23) — when Safe Mode is
+-                  // engaged, video recording is suppressed. Photo
+-                  // capture still works; the long-press gesture
+-                  // does not enter the video-recording recognizer.
+-                  if (_shouldGateOnSafeModeV2() &&
+-                      _resolveSafeModeV2State().isReady)
+-                    const _SafeModeV2VideoBlockedBanner(),
+-                ],
+-              ),
+-            ),
+-          ),
++        color: Colors.black,
++        child: Stack(
++          fit: StackFit.expand,
++          children: [
++            _buildCameraPreview(),
+ 
+-          // Recording overlay (pulsing dot + countdown) — top of viewfinder
+-          if (_isRecording)
++            // Top bar overlay — session name + corner controls
+             Positioned(
+               top: 0,
+               left: 0,
+               right: 0,
+               child: SafeArea(
+                 bottom: false,
+-                child: _buildRecordingOverlay(),
++                child: Column(
++                  mainAxisSize: MainAxisSize.min,
++                  children: [
++                    _buildTopBar(),
++                    // Safe Mode "active" banner used to live here as
++                    // `_SafeModeBanner`. As of the persistent-banner wave
++                    // (2026-05-22) the banner is hoisted to the top of
++                    // every route in `main.dart` via
++                    // `PersistentSafeModeBanner` — so the practitioner
++                    // sees the privacy promise on Clients, Studio,
++                    // Settings, every screen, not just the camera. The
++                    // rejection toast (Vision miss > 5%) remains here —
++                    // it's a per-capture failure surface, not a global
++                    // state cue.
++                    // Safe Mode v2 (2026-05-23) — face-recognition
++                    // gating banner. Only rendered when Safe Mode is
++                    // active for a real client AND the v2 state isn't
++                    // ready. Hard-fail per
++                    // `feedback_no_silent_fallbacks` — the practitioner
++                    // must take action to clear the banner before
++                    // capture proceeds.
++                    if (_shouldGateOnSafeModeV2()) ...[
++                      Builder(
++                        builder: (context) {
++                          final s = _resolveSafeModeV2State();
++                          if (s.isReady) return const SizedBox.shrink();
++                          return _SafeModeV2Banner(
++                            state: s,
++                            onSetFace: _openInlineAvatarFlow,
++                            onPrepare: _retrySafeModeV2,
++                            onRetry: _retrySafeModeV2,
++                          );
++                        },
++                      ),
++                    ],
++                    if (_safeToastMessage != null)
++                      _SafeModeRejectionToast(message: _safeToastMessage!),
++                    // Safe Mode v2 (2026-05-23) — when Safe Mode is
++                    // engaged, video recording is suppressed. Photo
++                    // capture still works; the long-press gesture
++                    // does not enter the video-recording recognizer.
++                    if (_shouldGateOnSafeModeV2() &&
++                        _resolveSafeModeV2State().isReady)
++                      const _SafeModeV2VideoBlockedBanner(),
++                  ],
++                ),
+               ),
+             ),
+ 
+-          // Peek capture box — left edge, mid-height
+-          Positioned(
+-            left: 0,
+-            top: 0,
+-            bottom: 0,
+-            child: Center(child: _buildPeekBox()),
+-          ),
+-
+-          // Wave 40 (M5) — vertical lens stack on the right edge.
+-          // 44x44pt pills, 8pt gap, vertically centred. Hidden during
+-          // recording (mid-clip lens switch causes visible jumps in
+-          // the output) and on devices with no optical variety.
+-          Positioned(
+-            right: 0,
+-            top: 0,
+-            bottom: 0,
+-            child: Center(child: _buildLensColumn()),
+-          ),
++            // Recording overlay (pulsing dot + countdown) — top of viewfinder
++            if (_isRecording)
++              Positioned(
++                top: 0,
++                left: 0,
++                right: 0,
++                child: SafeArea(bottom: false, child: _buildRecordingOverlay()),
++              ),
+ 
+-          // Left-edge pull-tab back to Studio — shared chunky pill.
+-          Positioned.fill(
+-            child: ShellPullTab(
+-              side: ShellPullTabSide.left,
+-              onActivate: widget.onExitToStudio,
++            // Peek capture box — left edge, mid-height
++            Positioned(
++              left: 0,
++              top: 0,
++              bottom: 0,
++              child: Center(child: _buildPeekBox()),
+             ),
+-          ),
+ 
+-          // Wave 40 (M2) — bottom-left library import button. 44x44pt
+-          // round, translucent black, photo-stack glyph. Sits well
+-          // below the peek box (which is mid-left).
+-          Positioned(
+-            left: 16,
+-            bottom: 36,
+-            child: SafeArea(
+-              top: false,
+-              child: _buildLibraryImportButton(),
++            // Wave 40 (M5) — vertical lens stack on the right edge.
++            // 44x44pt pills, 8pt gap, vertically centred. Hidden during
++            // recording (mid-clip lens switch causes visible jumps in
++            // the output) and on devices with no optical variety.
++            Positioned(
++              right: 0,
++              top: 0,
++              bottom: 0,
++              child: Center(child: _buildLensColumn()),
+             ),
+-          ),
+ 
+-          // Wave 40 (M4) — lock-target overlay + drag track. Both fade
+-          // in 200ms after recording starts. Lock target sits 80pt
+-          // above the shutter centre; drag track is the corridor
+-          // between them. Hit-testing is disabled on these so the
+-          // shutter's gesture detector receives the move events for
+-          // the upward drag detection.
+-          if (_isRecording || _lockTargetController.value > 0)
++            // Left-edge pull-tab back to Studio — shared chunky pill.
+             Positioned.fill(
+-              child: IgnorePointer(
+-                child: _buildLockTargetOverlay(),
++              child: ShellPullTab(
++                side: ShellPullTabSide.left,
++                onActivate: widget.onExitToStudio,
+               ),
+             ),
+ 
+-          // Shutter — bottom centre. Lens row is now on the right
+-          // edge so the shutter has a clean vertical corridor for the
+-          // slide-up-to-lock gesture (M4).
+-          Positioned(
+-            bottom: 0,
+-            left: 0,
+-            right: 0,
+-            child: SafeArea(
+-              top: false,
+-              child: _buildShutter(),
++            // Wave 40 (M2) — bottom-left library import button. 44x44pt
++            // round, translucent black, photo-stack glyph. Sits well
++            // below the peek box (which is mid-left).
++            Positioned(
++              left: 16,
++              bottom: 36,
++              child: SafeArea(top: false, child: _buildLibraryImportButton()),
+             ),
+-          ),
+ 
+-          // Screen-edge coral glow while finger is in the armed zone.
+-          // Tells the practitioner "you're in the target — release to lock."
+-          // Disappears the instant the finger leaves the zone.
+-          if (_hoveringLockTarget)
+-            Positioned.fill(
+-              child: IgnorePointer(
+-                child: AnimatedOpacity(
+-                  opacity: 1.0,
+-                  duration: const Duration(milliseconds: 150),
+-                  child: Container(
+-                    decoration: BoxDecoration(
+-                      border: Border.all(
+-                        color: const Color(0xFFFF6B35).withValues(alpha: 0.8),
+-                        width: 4,
++            // Wave 40 (M4) — lock-target overlay + drag track. Both fade
++            // in 200ms after recording starts. Lock target sits 80pt
++            // above the shutter centre; drag track is the corridor
++            // between them. Hit-testing is disabled on these so the
++            // shutter's gesture detector receives the move events for
++            // the upward drag detection.
++            if (_isRecording || _lockTargetController.value > 0)
++              Positioned.fill(
++                child: IgnorePointer(child: _buildLockTargetOverlay()),
++              ),
++
++            // Shutter — bottom centre. Lens row is now on the right
++            // edge so the shutter has a clean vertical corridor for the
++            // slide-up-to-lock gesture (M4).
++            Positioned(
++              bottom: 0,
++              left: 0,
++              right: 0,
++              child: SafeArea(top: false, child: _buildShutter()),
++            ),
++
++            // Screen-edge coral glow while finger is in the armed zone.
++            // Tells the practitioner "you're in the target — release to lock."
++            // Disappears the instant the finger leaves the zone.
++            if (_hoveringLockTarget)
++              Positioned.fill(
++                child: IgnorePointer(
++                  child: AnimatedOpacity(
++                    opacity: 1.0,
++                    duration: const Duration(milliseconds: 150),
++                    child: Container(
++                      decoration: BoxDecoration(
++                        border: Border.all(
++                          color: const Color(0xFFFF6B35).withValues(alpha: 0.8),
++                          width: 4,
++                        ),
++                        borderRadius: BorderRadius.circular(12),
+                       ),
+-                      borderRadius: BorderRadius.circular(12),
+                     ),
+                   ),
+                 ),
+               ),
+-            ),
+ 
+-          // Safe Mode debug HUD (added 2026-05-22 to chase "Banner B
+-          // not rendering on iPhone despite being inside the polygon").
+-          // ALWAYS renders — that's the point: if the banner is invisible
+-          // because the service is `notInZone`, this HUD shows the exact
+-          // state + GPS + match data so we can tell whether GPS missed,
+-          // the polygon's `enforced` flag is off, or the RPC simply
+-          // didn't return a row.
+-          //
+-          // Outside the existing SafeArea Column so the HUD survives any
+-          // layout collapse on the banner side. Lives in the Stack at
+-          // top-right under the iOS status bar.
+-          //
+-          // Follow-up: gate behind `kDebugMode` or rip it out once the
+-          // root cause is fixed. Tracked in the PR body.
+-          Positioned(
+-            top: 0,
+-            right: 0,
+-            child: SafeArea(
+-              bottom: false,
+-              left: false,
+-              child: Padding(
+-                padding: const EdgeInsets.only(top: 8, right: 8),
+-                child: IgnorePointer(
+-                  child: ListenableBuilder(
+-                    listenable: SafeModeService.instance,
+-                    builder: (context, _) {
+-                      return _SafeModeDebugHud(
+-                        svc: SafeModeService.instance,
+-                        locationGate: _locationGateStatus,
+-                      );
+-                    },
++            // Safe Mode debug HUD (added 2026-05-22 to chase "Banner B
++            // not rendering on iPhone despite being inside the polygon").
++            // ALWAYS renders — that's the point: if the banner is invisible
++            // because the service is `notInZone`, this HUD shows the exact
++            // state + GPS + match data so we can tell whether GPS missed,
++            // the polygon's `enforced` flag is off, or the RPC simply
++            // didn't return a row.
++            //
++            // Outside the existing SafeArea Column so the HUD survives any
++            // layout collapse on the banner side. Lives in the Stack at
++            // top-right under the iOS status bar.
++            //
++            // Follow-up: gate behind `kDebugMode` or rip it out once the
++            // root cause is fixed. Tracked in the PR body.
++            Positioned(
++              top: 0,
++              right: 0,
++              child: SafeArea(
++                bottom: false,
++                left: false,
++                child: Padding(
++                  padding: const EdgeInsets.only(top: 8, right: 8),
++                  child: IgnorePointer(
++                    child: ListenableBuilder(
++                      listenable: SafeModeService.instance,
++                      builder: (context, _) {
++                        return _SafeModeDebugHud(
++                          svc: SafeModeService.instance,
++                          locationGate: _locationGateStatus,
++                        );
++                      },
++                    ),
+                   ),
+                 ),
+               ),
+             ),
+-          ),
+-        ],
+-      ),
++          ],
++        ),
+       ),
+     );
+   }
+@@ -1812,8 +1812,7 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+           children: [
+             CircularProgressIndicator(color: Colors.white38),
+             SizedBox(height: 16),
+-            Text('Starting camera...',
+-                style: TextStyle(color: Colors.white38)),
++            Text('Starting camera...', style: TextStyle(color: Colors.white38)),
+           ],
+         ),
+       );
+@@ -1932,14 +1931,14 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+         ),
+       ),
+     );
+-    return tooltip == null
+-        ? button
+-        : Tooltip(message: tooltip, child: button);
++    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
+   }
+ 
+   Widget _buildRecordingOverlay() {
+-    final remaining =
+-        (AppConfig.maxVideoSeconds - _recordingSeconds).clamp(0, 999);
++    final remaining = (AppConfig.maxVideoSeconds - _recordingSeconds).clamp(
++      0,
++      999,
++    );
+     return Padding(
+       padding: const EdgeInsets.only(top: 44, left: 16, right: 16),
+       child: Row(
+@@ -1947,8 +1946,7 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+           const _PulsingDot(),
+           const Spacer(),
+           Container(
+-            padding:
+-                const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
++            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+             decoration: BoxDecoration(
+               color: Colors.black54,
+               borderRadius: BorderRadius.circular(8),
+@@ -1987,10 +1985,15 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+       builder: (context, child) {
+         final t = _flyController.value;
+         // Ease-out scale: start at 1.3 and settle to 1.0
+-        final scale = t == 0 ? 1.0 : 1.0 + (1.0 - Curves.easeOut.transform(t)) * 0.3;
++        final scale = t == 0
++            ? 1.0
++            : 1.0 + (1.0 - Curves.easeOut.transform(t)) * 0.3;
+         return Transform.translate(
+           // Start slightly right (toward shutter) and settle into box.
+-          offset: Offset(t == 0 ? 0 : (1 - Curves.easeOut.transform(t)) * 40, 0),
++          offset: Offset(
++            t == 0 ? 0 : (1 - Curves.easeOut.transform(t)) * 40,
++            0,
++          ),
+           child: Opacity(
+             opacity: hasCapture ? 1.0 : 0.45,
+             child: Transform.scale(scale: scale, child: child),
+@@ -2008,10 +2011,7 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+               decoration: BoxDecoration(
+                 color: Colors.black54,
+                 borderRadius: BorderRadius.circular(10),
+-                border: Border.all(
+-                  color: AppColors.primary,
+-                  width: 2,
+-                ),
++                border: Border.all(color: AppColors.primary, width: 2),
+                 boxShadow: [
+                   BoxShadow(
+                     color: Colors.black.withValues(alpha: 0.4),
+@@ -2049,7 +2049,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+                 right: -6,
+                 child: Container(
+                   padding: const EdgeInsets.symmetric(
+-                      horizontal: 6, vertical: 2),
++                    horizontal: 6,
++                    vertical: 2,
++                  ),
+                   decoration: BoxDecoration(
+                     color: AppColors.primary,
+                     borderRadius: BorderRadius.circular(10),
+@@ -2083,10 +2085,10 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+   /// wide lens) or while recording (mid-clip lens switch causes
+   /// visible jumps in the output).
+   Widget _buildLensColumn() {
+-    final isBack = _cameras.isNotEmpty &&
++    final isBack =
++        _cameras.isNotEmpty &&
+         _activeCameraIndex < _cameras.length &&
+-        _cameras[_activeCameraIndex].lensDirection ==
+-            CameraLensDirection.back;
++        _cameras[_activeCameraIndex].lensDirection == CameraLensDirection.back;
+     if (!isBack || _availableLenses.length <= 1 || _isRecording) {
+       return const SizedBox.shrink();
+     }
+@@ -2220,8 +2222,8 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+         final lockBg = _isLocked
+             ? AppColors.primary
+             : (hovering
+-                ? AppColors.primary.withValues(alpha: 0.75)
+-                : Colors.black.withValues(alpha: 0.55));
++                  ? AppColors.primary.withValues(alpha: 0.75)
++                  : Colors.black.withValues(alpha: 0.55));
+         final lockBorder = _isLocked || hovering
+             ? AppColors.primary
+             : Colors.white.withValues(alpha: 0.18);
+@@ -2340,8 +2342,8 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     final hint = _isLocked
+         ? 'Tap ⬛ to stop'
+         : (_isRecording
+-            ? 'Slide finger ↑ onto \u{1F512} to lock'
+-            : 'Tap for photo · Hold for video · Slide ↑ to lock');
++              ? 'Slide finger ↑ onto \u{1F512} to lock'
++              : 'Tap for photo · Hold for video · Slide ↑ to lock');
+     return Padding(
+       padding: const EdgeInsets.only(bottom: 24, top: 8),
+       child: Column(
+@@ -2363,12 +2365,15 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+                   onTap: _isLocked
+                       ? () => _stopVideoRecording()
+                       : (_isRecording ? null : _capturePhoto),
+-                  onLongPressDown:
+-                      _isLocked ? null : (_) => _onShutterPressDown(),
+-                  onLongPressStart:
+-                      _isLocked ? null : (_) => _startVideoRecording(),
+-                  onLongPressEnd:
+-                      _isLocked ? null : (_) => _onShutterReleased(),
++                  onLongPressDown: _isLocked
++                      ? null
++                      : (_) => _onShutterPressDown(),
++                  onLongPressStart: _isLocked
++                      ? null
++                      : (_) => _startVideoRecording(),
++                  onLongPressEnd: _isLocked
++                      ? null
++                      : (_) => _onShutterReleased(),
+                   onLongPressCancel: _isLocked ? null : _onShutterReleased,
+                   child: _buildShutterButton(),
+                 ),
+@@ -2410,12 +2415,8 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     final innerColor = _isLocked
+         ? Colors.white
+         : (_isRecording ? AppColors.primary : Colors.white);
+-    final innerSize = _isLocked
+-        ? 28.0
+-        : (_isRecording ? 30.0 : 64.0);
+-    final innerRadius = _isLocked
+-        ? 4.0
+-        : (_isRecording ? 6.0 : 32.0);
++    final innerSize = _isLocked ? 28.0 : (_isRecording ? 30.0 : 64.0);
++    final innerRadius = _isLocked ? 4.0 : (_isRecording ? 6.0 : 32.0);
+     return SizedBox(
+       width: size,
+       height: size,
+@@ -2428,8 +2429,10 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+               width: size,
+               height: size,
+               child: CircularProgressIndicator(
+-                value: (_recordingSeconds / AppConfig.maxVideoSeconds)
+-                    .clamp(0.0, 1.0),
++                value: (_recordingSeconds / AppConfig.maxVideoSeconds).clamp(
++                  0.0,
++                  1.0,
++                ),
+                 strokeWidth: 5,
+                 color: AppColors.primary,
+                 backgroundColor: Colors.white24,
+@@ -2497,7 +2500,9 @@ class _CaptureModeScreenState extends State<CaptureModeScreen>
+     if (s.isReady) return _SafeModeV2State.ready;
+     if (s.isLoading) return _SafeModeV2State.loading;
+     if (s.isError) {
+-      return _SafeModeV2State.error(s.errorMessage ?? 'Face recognition failed');
++      return _SafeModeV2State.error(
++        s.errorMessage ?? 'Face recognition failed',
++      );
+     }
+     if (cached.avatarPath == null || cached.avatarPath!.isEmpty) {
+       return _SafeModeV2State.avatarMissing;
+@@ -2614,8 +2619,7 @@ sealed class _SafeModeV2State {
+ 
+   /// Consent granted but no avatar set yet. Block capture + show CTA
+   /// to launch the inline avatar capture flow.
+-  static const _SafeModeV2State avatarMissing =
+-      _SafeModeV2StateAvatarMissing();
++  static const _SafeModeV2State avatarMissing = _SafeModeV2StateAvatarMissing();
+ 
+   /// Consent granted + avatar set, but embedding hasn't been generated
+   /// yet. Block capture + show CTA to trigger generation.
+@@ -2626,8 +2630,7 @@ sealed class _SafeModeV2State {
+   static const _SafeModeV2State loading = _SafeModeV2StateLoading();
+ 
+   /// Embedding generation failed. Block capture + show error + Retry.
+-  const factory _SafeModeV2State.error(String message) =
+-      _SafeModeV2StateError;
++  const factory _SafeModeV2State.error(String message) = _SafeModeV2StateError;
+ 
+   bool get isReady => this is _SafeModeV2StateReady;
+ }
+@@ -2728,10 +2731,7 @@ class _SafeModeV2Banner extends StatelessWidget {
+               ),
+               if (spec.ctaLabel != null) ...[
+                 const SizedBox(width: 8),
+-                _BannerCta(
+-                  label: spec.ctaLabel!,
+-                  onTap: spec.onTap!,
+-                ),
++                _BannerCta(label: spec.ctaLabel!, onTap: spec.onTap!),
+               ],
+             ],
+           ),
+@@ -2761,7 +2761,8 @@ class _SafeModeV2Banner extends StatelessWidget {
+     }
+     if (s is _SafeModeV2StateNeedsEmbedding) {
+       return _SafeModeV2BannerSpec(
+-        message: 'Safe Mode needs to prepare a face fingerprint from the avatar.',
++        message:
++            'Safe Mode needs to prepare a face fingerprint from the avatar.',
+         showSpinner: false,
+         ctaLabel: 'Prepare',
+         onTap: onPrepare,
+@@ -2909,13 +2910,12 @@ class _PulsingDotState extends State<_PulsingDot>
+   @override
+   void initState() {
+     super.initState();
+-    _c = AnimationController(
+-      vsync: this,
+-      duration: const Duration(seconds: 1),
+-    )..repeat(reverse: true);
+-    _scale = Tween<double>(begin: 1.0, end: 1.2).animate(
+-      CurvedAnimation(parent: _c, curve: Curves.easeInOut),
+-    );
++    _c = AnimationController(vsync: this, duration: const Duration(seconds: 1))
++      ..repeat(reverse: true);
++    _scale = Tween<double>(
++      begin: 1.0,
++      end: 1.2,
++    ).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
+   }
+ 
+   @override
+@@ -2947,8 +2947,9 @@ class _PulsingDotState extends State<_PulsingDot>
+               shape: BoxShape.circle,
+               boxShadow: [
+                 BoxShadow(
+-                  color:
+-                      const Color(0xFFEF4444).withValues(alpha: 0.4 + 0.3 * t),
++                  color: const Color(
++                    0xFFEF4444,
++                  ).withValues(alpha: 0.4 + 0.3 * t),
+                   blurRadius: 6 + 4 * t,
+                 ),
+               ],
+@@ -2960,7 +2961,6 @@ class _PulsingDotState extends State<_PulsingDot>
+   }
+ }
+ 
+-
+ /// Inline coral-bordered rejection toast (Safe Mode completion wave,
+ /// 2026-05-21). Shows after the conversion service rejects a capture
+ /// whose Vision miss-rate exceeded [kSafeModeMaxMissRate]. Auto-
+@@ -3194,6 +3194,7 @@ class _GateButton extends StatelessWidget {
+     );
+   }
+ }
++
+ /// Always-visible diagnostic chip in the top-right corner of the
+ /// viewfinder. Surfaces the live `SafeModeService` state, the most
+ /// recent GPS fix it queried with, and what the `find_premises_at`
+@@ -3216,10 +3217,7 @@ class _GateButton extends StatelessWidget {
+ /// cause is understood and fixed, gate it behind `kDebugMode` or
+ /// delete it outright.
+ class _SafeModeDebugHud extends StatelessWidget {
+-  const _SafeModeDebugHud({
+-    required this.svc,
+-    required this.locationGate,
+-  });
++  const _SafeModeDebugHud({required this.svc, required this.locationGate});
+ 
+   final SafeModeService svc;
+   final _LocationGateStatus locationGate;
+@@ -3273,9 +3271,7 @@ class _SafeModeDebugHud extends StatelessWidget {
+     final lat = _fmtCoord(svc.lastLatitude);
+     final lng = _fmtCoord(svc.lastLongitude);
+     // Coral when active so it pops next to the banner; otherwise white.
+-    final accent = svc.isActive
+-        ? const Color(0xFFFF6B35)
+-        : Colors.white;
++    final accent = svc.isActive ? const Color(0xFFFF6B35) : Colors.white;
+     const labelStyle = TextStyle(
+       fontFamily: 'Menlo',
+       fontSize: 9,
+@@ -3304,14 +3300,17 @@ class _SafeModeDebugHud extends StatelessWidget {
+         mainAxisSize: MainAxisSize.min,
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+-          const Text('SAFE MODE HUD', style: TextStyle(
+-            fontFamily: 'Menlo',
+-            fontSize: 9,
+-            color: Colors.white,
+-            fontWeight: FontWeight.w700,
+-            letterSpacing: 0.5,
+-            height: 1.25,
+-          )),
++          const Text(
++            'SAFE MODE HUD',
++            style: TextStyle(
++              fontFamily: 'Menlo',
++              fontSize: 9,
++              color: Colors.white,
++              fontWeight: FontWeight.w700,
++              letterSpacing: 0.5,
++              height: 1.25,
++            ),
++          ),
+           const SizedBox(height: 2),
+           Text(_fmtStatus(), style: valueStyle),
+           const SizedBox(height: 2),
+@@ -3361,14 +3360,14 @@ class _IdentityGateScreen extends StatelessWidget {
+   final VoidCallback onExitToStudio;
+ 
+   bool get _hasPractitionerGap =>
+-      missing.contains('first_name')
+-      || missing.contains('last_name')
+-      || missing.contains('avatar_url');
++      missing.contains('first_name') ||
++      missing.contains('last_name') ||
++      missing.contains('avatar_url');
+ 
+   bool get _hasPracticeGap =>
+-      missing.contains('public_slug')
+-      || missing.contains('public_blurb')
+-      || missing.contains('public_profile_listed');
++      missing.contains('public_slug') ||
++      missing.contains('public_blurb') ||
++      missing.contains('public_profile_listed');
+ 
+   String get _title {
+     if (_hasPractitionerGap && !_hasPracticeGap) {
+@@ -3449,8 +3448,7 @@ class _IdentityGateScreen extends StatelessWidget {
+                         fontFamily: 'Inter',
+                         fontSize: 14,
+                         fontWeight: FontWeight.w400,
+-                        color:
+-                            const Color(0xFFF0F0F5).withValues(alpha: 0.78),
++                        color: const Color(0xFFF0F0F5).withValues(alpha: 0.78),
+                         height: 1.45,
+                       ),
+                     ),
+@@ -3479,5 +3477,3 @@ class _IdentityGateScreen extends StatelessWidget {
+     );
+   }
+ }
+-
+-
+diff --git a/app/lib/services/conversion_service.dart b/app/lib/services/conversion_service.dart
+index 0d4723f..927bc02 100644
+--- a/app/lib/services/conversion_service.dart
++++ b/app/lib/services/conversion_service.dart
+@@ -16,7 +16,6 @@ import 'local_storage_service.dart';
+ import 'loud_swallow.dart';
+ import 'path_resolver.dart';
+ import 'safe_mode.dart';
+-import 'safe_mode_service.dart';
+ 
+ /// Maximum tolerated Vision miss-rate (0.0–1.0) for a Safe Mode
+ /// capture before [ConversionService] rejects it with
+@@ -136,8 +135,9 @@ Future<List<Uint8List>> _resolveSubjectEmbeddings(
+   if (clientId == null || clientId.isEmpty) return const [];
+   // Step 1 — multi-reference slot bundle (preferred).
+   try {
+-    final slots =
+-        await storage.getCachedClientFaceEmbeddings(clientId: clientId);
++    final slots = await storage.getCachedClientFaceEmbeddings(
++      clientId: clientId,
++    );
+     if (slots.isNotEmpty) {
+       final filtered = slots
+           .where((s) => s.embedding.isNotEmpty)
+@@ -231,8 +231,10 @@ class ConversionService extends ChangeNotifier {
+ 
+   /// Access the singleton instance. Must call [initialize] first.
+   static ConversionService get instance {
+-    assert(_instance != null,
+-        'ConversionService.initialize() must be called before accessing instance');
++    assert(
++      _instance != null,
++      'ConversionService.initialize() must be called before accessing instance',
++    );
+     return _instance!;
+   }
+ 
+@@ -250,6 +252,22 @@ class ConversionService extends ChangeNotifier {
+   /// Simple native frame extraction channel (AVAssetImageGenerator).
+   static const _thumbChannel = MethodChannel('com.raidme.native_thumb');
+ 
++  /// Safe Mode v2 video — per-frame progress stream from the native
++  /// pipeline (2026-05-25). The native `SafeModeV2VideoProcessor`
++  /// emits a `double` value in [0.0, 1.0] on this EventChannel after
++  /// each composited frame, sourced from
++  /// `frameIdx / totalFrameCount`. Subscribed once per
++  /// `applySafeModeV2ToVideo` invocation and forwarded into
++  /// [_safeVideoProgressController] so the Studio exercise card
++  /// (`CaptureThumbnail`) can render a determinate coral progress bar.
++  ///
++  /// Channel name is locked by the spec section 8 of
++  /// `docs/specs/2026-05-25-safe-mode-v2-video.md` — do not rename
++  /// without updating the native side in lockstep.
++  static const _safeModeV2VideoProgressChannel = EventChannel(
++    'homefit-safe-mode-v2-video-progress',
++  );
++
+   /// The processing queue. Items are processed FIFO.
+   final List<ExerciseCapture> _queue = [];
+ 
+@@ -268,8 +286,7 @@ class ConversionService extends ChangeNotifier {
+   /// from SQLite. Listeners (the capture screen) show a coral toast.
+   /// Separate stream so a `Stream<ExerciseCapture>` typing doesn't
+   /// need to carry exception sentinels.
+-  final _rejectionController =
+-      StreamController<SafeModeRejection>.broadcast();
++  final _rejectionController = StreamController<SafeModeRejection>.broadcast();
+ 
+   /// Fires when a Safe Mode capture was rejected (>5% Vision miss-rate)
+   /// and the exercise row was removed. Listeners show the inline
+@@ -277,8 +294,29 @@ class ConversionService extends ChangeNotifier {
+   Stream<SafeModeRejection> get onSafeModeRejection =>
+       _rejectionController.stream;
+ 
++  /// Per-exercise Safe Mode v2 video conversion progress
++  /// (2026-05-25). Emits [SafeModeV2VideoProgress] records with
++  /// `(exerciseId, fraction)` pairs in [0.0, 1.0] sourced from the
++  /// native EventChannel. Listeners (the Studio exercise card via
++  /// `CaptureThumbnail`) subscribe and rebuild a determinate coral
++  /// progress bar in place of the legacy indeterminate spinner.
++  ///
++  /// One value of 1.0 is emitted at the end of a successful pass so
++  /// the bar fills cleanly before disappearing. Progress for an
++  /// exercise stops emitting after the conversion completes (success
++  /// or failure); listeners should treat the absence of further
++  /// events as terminal.
++  ///
++  /// Photos and non-Safe-Mode video conversions do NOT emit on this
++  /// stream — the legacy spinner stays for those paths.
++  final _safeVideoProgressController =
++      StreamController<SafeModeV2VideoProgress>.broadcast();
++
++  Stream<SafeModeV2VideoProgress> get onSafeModeV2VideoProgress =>
++      _safeVideoProgressController.stream;
++
+   ConversionService._({required LocalStorageService storage})
+-      : _storage = storage {
++    : _storage = storage {
+     // Listen for progress updates from the native video converter.
+     _videoChannel.setMethodCallHandler(_handleNativeCallback);
+   }
+@@ -289,8 +327,9 @@ class ConversionService extends ChangeNotifier {
+       final args = call.arguments as Map?;
+       if (args != null) {
+         debugPrint(
+-            'Native video conversion progress: '
+-            '${args["framesProcessed"]}/${args["totalFrames"]} frames');
++          'Native video conversion progress: '
++          '${args["framesProcessed"]}/${args["totalFrames"]} frames',
++        );
+       }
+     }
+   }
+@@ -311,9 +350,7 @@ class ConversionService extends ChangeNotifier {
+   /// periods are still skipped.
+   Future<void> retry(ExerciseCapture exercise) async {
+     if (exercise.isRest) return;
+-    final reset = exercise.copyWith(
+-      conversionStatus: ConversionStatus.pending,
+-    );
++    final reset = exercise.copyWith(conversionStatus: ConversionStatus.pending);
+     await _storage.saveExercise(reset);
+     if (!_updateController.isClosed) {
+       _updateController.add(reset);
+@@ -351,14 +388,14 @@ class ConversionService extends ChangeNotifier {
+     }
+ 
+     for (final stuck in recoveredFromCrash) {
+-      final demoted = stuck.copyWith(
+-        conversionStatus: ConversionStatus.failed,
+-      );
++      final demoted = stuck.copyWith(conversionStatus: ConversionStatus.failed);
+       try {
+         await _storage.saveExercise(demoted);
+       } catch (e) {
+-        debugPrint('restoreQueue: saveExercise(failed) for ${stuck.id} '
+-            'failed: $e');
++        debugPrint(
++          'restoreQueue: saveExercise(failed) for ${stuck.id} '
++          'failed: $e',
++        );
+       }
+       if (!_updateController.isClosed) {
+         _updateController.add(demoted);
+@@ -404,451 +441,476 @@ class ConversionService extends ChangeNotifier {
+     _processing = true;
+ 
+     try {
+-    while (_queue.isNotEmpty) {
+-      final queued = _queue.removeAt(0);
+-
+-      // Re-read the row from SQLite before stamping `converting`. The queue
+-      // holds the in-memory ExerciseCapture as it was at queueConversion()
+-      // time — for fresh captures that's the pre-default object (reps/sets
+-      // still null). The first saveExercise() in capture / studio flows
+-      // routes that object through ExerciseCapture.withPersistenceDefaults()
+-      // and writes sets=3 / reps=10 / interSetRestSeconds=15 to the row.
+-      // If we copyWith() off the in-memory object here we'd clobber those
+-      // defaulted columns back to null on every conversion, and the
+-      // publish path (which reads from SQLite) would ship the nulls to
+-      // Supabase. Reading fresh inherits the defaulted columns.
+-      //
+-      // Round 2 — use [getExerciseById] so child sets come along for the
+-      // ride. The previous bare fromMap re-read returned an exercise
+-      // with `sets: const []`, then saveExercise(converting) called
+-      // `_replaceExerciseSetsTxn(toPersist.id, toPersist.sets)` which
+-      // DELETED the seeded set written by withPersistenceDefaults a few
+-      // ms earlier. Card showed "No sets yet" forever after.
+-      final freshAtStart = await _storage.getExerciseById(queued.id);
+-      final exercise = freshAtStart ?? queued;
+-
+-      final converting = exercise.copyWith(
+-        conversionStatus: ConversionStatus.converting,
+-      );
+-      await _storage.saveExercise(converting);
+-      if (!_updateController.isClosed) {
+-        _updateController.add(converting);
+-      }
+-      notifyListeners();
+-
+-      try {
+-        final result = await _convert(converting);
+-
+-        // Safe Mode fail-closed (Safe Mode completion wave,
+-        // 2026-05-21). If a safe variant was produced AND the Vision
+-        // miss-rate exceeded the threshold, throw [SafeModeRejection]
+-        // so the capture screen can discard the row + show a coral
+-        // toast. Best-effort delete of the partial output files
+-        // beforehand so we don't leave bytes around for a capture the
+-        // user will be told was rejected. The outer try/catch
+-        // re-throws — the per-item failure handler treats this as a
+-        // real error path (no exception-driven control flow:
+-        // [SafeModeRejection] is a genuine bubble, not a "treat as
+-        // success" sentinel).
+-        if (result.safePath != null &&
+-            result.safeMissRate > kSafeModeMaxMissRate) {
+-          await _deleteSafely(result.safePath);
+-          await _deleteSafely(result.convertedPath);
+-          await _deleteSafely(result.segmentedPath);
+-          await _deleteSafely(result.maskPath);
+-          throw SafeModeRejection(exercise.id, result.safeMissRate);
++      while (_queue.isNotEmpty) {
++        final queued = _queue.removeAt(0);
++
++        // Re-read the row from SQLite before stamping `converting`. The queue
++        // holds the in-memory ExerciseCapture as it was at queueConversion()
++        // time — for fresh captures that's the pre-default object (reps/sets
++        // still null). The first saveExercise() in capture / studio flows
++        // routes that object through ExerciseCapture.withPersistenceDefaults()
++        // and writes sets=3 / reps=10 / interSetRestSeconds=15 to the row.
++        // If we copyWith() off the in-memory object here we'd clobber those
++        // defaulted columns back to null on every conversion, and the
++        // publish path (which reads from SQLite) would ship the nulls to
++        // Supabase. Reading fresh inherits the defaulted columns.
++        //
++        // Round 2 — use [getExerciseById] so child sets come along for the
++        // ride. The previous bare fromMap re-read returned an exercise
++        // with `sets: const []`, then saveExercise(converting) called
++        // `_replaceExerciseSetsTxn(toPersist.id, toPersist.sets)` which
++        // DELETED the seeded set written by withPersistenceDefaults a few
++        // ms earlier. Card showed "No sets yet" forever after.
++        final freshAtStart = await _storage.getExerciseById(queued.id);
++        final exercise = freshAtStart ?? queued;
++
++        final converting = exercise.copyWith(
++          conversionStatus: ConversionStatus.converting,
++        );
++        await _storage.saveExercise(converting);
++        if (!_updateController.isClosed) {
++          _updateController.add(converting);
+         }
++        notifyListeners();
+ 
+-        // Re-read from the database to pick up intermediate updates
+-        // (e.g. thumbnailPath set during video thumbnail extraction inside
+-        // _convert). Without this, the copyWith below would use
+-        // `converting` which still has thumbnailPath: null, overwriting
+-        // the thumbnail that was saved to the DB mid-conversion.
+-        // Round 2 — use [getExerciseById] so seeded child sets survive.
+-        // See the freshAtStart comment above for the full root-cause.
+-        final base = (await _storage.getExerciseById(exercise.id)) ?? converting;
+-
+-        var done = base.copyWith(
+-          convertedFilePath: PathResolver.toRelative(result.convertedPath),
+-          conversionStatus: ConversionStatus.done,
+-          segmentedRawFilePath: result.segmentedPath != null
+-              ? PathResolver.toRelative(result.segmentedPath!)
+-              : null,
+-          maskFilePath: result.maskPath != null
+-              ? PathResolver.toRelative(result.maskPath!)
+-              : null,
+-          // Safe Mode: stamp the safe variant path so UploadService
+-          // can swap it for the raw file in the cloud raw-archive
+-          // bucket. Local-only column — not mirrored to Supabase.
+-          safeRawFilePath: result.safePath != null
+-              ? PathResolver.toRelative(result.safePath!)
+-              : null,
+-        );
++        try {
++          final result = await _convert(converting);
++
++          // Safe Mode fail-closed (Safe Mode completion wave,
++          // 2026-05-21). If a safe variant was produced AND the Vision
++          // miss-rate exceeded the threshold, throw [SafeModeRejection]
++          // so the capture screen can discard the row + show a coral
++          // toast. Best-effort delete of the partial output files
++          // beforehand so we don't leave bytes around for a capture the
++          // user will be told was rejected. The outer try/catch
++          // re-throws — the per-item failure handler treats this as a
++          // real error path (no exception-driven control flow:
++          // [SafeModeRejection] is a genuine bubble, not a "treat as
++          // success" sentinel).
++          if (result.safePath != null &&
++              result.safeMissRate > kSafeModeMaxMissRate) {
++            await _deleteSafely(result.safePath);
++            await _deleteSafely(result.convertedPath);
++            await _deleteSafely(result.segmentedPath);
++            await _deleteSafely(result.maskPath);
++            throw SafeModeRejection(exercise.id, result.safeMissRate);
++          }
+ 
+-        // Regenerate the stored thumbnail now that conversion is done.
+-        //
+-        // Design (2026-04-20): practitioner-facing lists (Home clients,
+-        // ClientSessions, Studio exercise cards, Thumbnail Peek, Camera
+-        // peek box) all read this single thumbnail asset. Line-drawing
+-        // thumbnails weren't functional at small sizes even after PR #22's
+-        // motion-peak + person-crop rescue, so we:
+-        //
+-        //   1. Extract from the RAW capture (not the line-drawing video).
+-        //      The client's face/body appears in B&W inside the trainer
+-        //      app only. The web player (client-facing) keeps the line
+-        //      drawing via `line_drawing_url` — unchanged.
+-        //   2. Ask the native side to recolour to luminance via
+-        //      grayscale:true. Keeps the motion-peak + person-crop
+-        //      heuristics from PR #22 intact.
+-        //   3. Fall back to the 720p H.264 archive if the raw is missing
+-        //      (long-lived installs where cleanup has run), and finally
+-        //      to the converted line-drawing as a last resort — rather
+-        //      than leaving the UI with a stale frame.
+-        if (exercise.mediaType == MediaType.video) {
+-          // Per-variant try/catch so a failure on the color OR line
+-          // extract no longer poisons the other variants (per the
+-          // 2026-05-13 audit's no-silent-fallback principle — each
+-          // variant is independently observable). Pre-2026-05-14
+-          // behaviour wrapped all three calls in ONE catch, leaving
+-          // `_thumb.jpg` on disk but discarding color + line if
+-          // extract #2 threw mid-pass.
+-          final dir = await getApplicationDocumentsDirectory();
+-          final thumbDir = p.join(dir.path, 'thumbnails');
+-          final thumbPath = p.join(thumbDir, '${exercise.id}_thumb.jpg');
+-          final sourcePath = await _pickThumbnailSource(done);
+-          if (sourcePath != null) {
+-            // Wave Hero — preserve a previously-picked Hero offset
+-            // (e.g. when the practitioner re-runs conversion after
+-            // editing the Hero) by feeding it back into the B&W run.
+-            // Otherwise we let native motion-peak pick the time and
+-            // round-trip the picked timeMs back into the model so the
+-            // editor's Hero scrubber opens on the current frame.
+-            final priorOffset = done.focusFrameOffsetMs;
+-            final useAutoPick = priorOffset == null;
+-
+-            // B&W thumbnail (load-bearing — gates the Hero offset
+-            // resolution used by the color + line calls below). On
+-            // failure we keep the pre-conversion thumbnail and skip
+-            // the dependent variants; user-facing surfaces fall back
+-            // to the explicit placeholder (parallel agent's resolver).
+-            int pickedMs = priorOffset ?? 0;
+-            bool bwOk = false;
+-            try {
+-              final bwResp = await _thumbChannel
+-                  .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-                'inputPath': sourcePath,
+-                'outputPath': thumbPath,
+-                'timeMs': priorOffset ?? 0,
+-                'autoPick': useAutoPick,
+-                'grayscale': true,
+-              }).timeout(const Duration(seconds: 30));
+-              pickedMs = (bwResp?['timeMs'] as int?) ?? priorOffset ?? 0;
+-              // Wave Lobby — adopt the native segmentation centroid
+-              // as the default hero crop offset. Lands on every fresh
+-              // capture so the lobby + every thumbnail frames the
+-              // practitioner instead of whatever the centre vertical
+-              // band happens to be (a TV in Carl's QA case). Null
+-              // when segmentation bailed / source was square — leave
+-              // the existing value alone so a prior manual drag
+-              // isn't wiped by a no-op.
+-              final autoOffset =
+-                  (bwResp?['autoHeroCropOffset'] as num?)?.toDouble();
+-              done = done.copyWith(
+-                thumbnailPath: PathResolver.toRelative(thumbPath),
+-                focusFrameOffsetMs: pickedMs,
+-                heroCropOffset: autoOffset ?? done.heroCropOffset,
+-              );
+-              bwOk = true;
+-            } catch (e, st) {
+-              await _logVariantFailure(
+-                exerciseId: exercise.id,
+-                variant: 'bw',
+-                error: e,
+-                stack: st,
+-              );
+-            }
++          // Re-read from the database to pick up intermediate updates
++          // (e.g. thumbnailPath set during video thumbnail extraction inside
++          // _convert). Without this, the copyWith below would use
++          // `converting` which still has thumbnailPath: null, overwriting
++          // the thumbnail that was saved to the DB mid-conversion.
++          // Round 2 — use [getExerciseById] so seeded child sets survive.
++          // See the freshAtStart comment above for the full root-cause.
++          final base =
++              (await _storage.getExerciseById(exercise.id)) ?? converting;
++
++          var done = base.copyWith(
++            convertedFilePath: PathResolver.toRelative(result.convertedPath),
++            conversionStatus: ConversionStatus.done,
++            segmentedRawFilePath: result.segmentedPath != null
++                ? PathResolver.toRelative(result.segmentedPath!)
++                : null,
++            maskFilePath: result.maskPath != null
++                ? PathResolver.toRelative(result.maskPath!)
++                : null,
++            // Safe Mode: stamp the safe variant path so UploadService
++            // can swap it for the raw file in the cloud raw-archive
++            // bucket. Local-only column — not mirrored to Supabase.
++            safeRawFilePath: result.safePath != null
++                ? PathResolver.toRelative(result.safePath!)
++                : null,
++          );
+ 
+-            // Color thumbnail (used for original treatment).
+-            // autoPick: false, grayscale: false — plain color frame, no
+-            // body-focus segmentation. Sampled at the SAME Hero offset
+-            // as the B&W run so all treatments are visually consistent.
+-            // Independent failure: a B&W success doesn't gate this, and
+-            // a color failure doesn't gate the line run.
+-            try {
+-              final colorPath = p.join(thumbDir, '${exercise.id}_thumb_color.jpg');
+-              await _thumbChannel
+-                  .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-                'inputPath': sourcePath,
+-                'outputPath': colorPath,
+-                'timeMs': pickedMs,
+-                'autoPick': false,
+-                'grayscale': false,
+-              }).timeout(const Duration(seconds: 30));
+-            } catch (e, st) {
+-              await _logVariantFailure(
+-                exerciseId: exercise.id,
+-                variant: 'color',
+-                error: e,
+-                stack: st,
+-              );
+-            }
++          // Regenerate the stored thumbnail now that conversion is done.
++          //
++          // Design (2026-04-20): practitioner-facing lists (Home clients,
++          // ClientSessions, Studio exercise cards, Thumbnail Peek, Camera
++          // peek box) all read this single thumbnail asset. Line-drawing
++          // thumbnails weren't functional at small sizes even after PR #22's
++          // motion-peak + person-crop rescue, so we:
++          //
++          //   1. Extract from the RAW capture (not the line-drawing video).
++          //      The client's face/body appears in B&W inside the trainer
++          //      app only. The web player (client-facing) keeps the line
++          //      drawing via `line_drawing_url` — unchanged.
++          //   2. Ask the native side to recolour to luminance via
++          //      grayscale:true. Keeps the motion-peak + person-crop
++          //      heuristics from PR #22 intact.
++          //   3. Fall back to the 720p H.264 archive if the raw is missing
++          //      (long-lived installs where cleanup has run), and finally
++          //      to the converted line-drawing as a last resort — rather
++          //      than leaving the UI with a stale frame.
++          if (exercise.mediaType == MediaType.video) {
++            // Per-variant try/catch so a failure on the color OR line
++            // extract no longer poisons the other variants (per the
++            // 2026-05-13 audit's no-silent-fallback principle — each
++            // variant is independently observable). Pre-2026-05-14
++            // behaviour wrapped all three calls in ONE catch, leaving
++            // `_thumb.jpg` on disk but discarding color + line if
++            // extract #2 threw mid-pass.
++            final dir = await getApplicationDocumentsDirectory();
++            final thumbDir = p.join(dir.path, 'thumbnails');
++            final thumbPath = p.join(thumbDir, '${exercise.id}_thumb.jpg');
++            final sourcePath = await _pickThumbnailSource(done);
++            if (sourcePath != null) {
++              // Wave Hero — preserve a previously-picked Hero offset
++              // (e.g. when the practitioner re-runs conversion after
++              // editing the Hero) by feeding it back into the B&W run.
++              // Otherwise we let native motion-peak pick the time and
++              // round-trip the picked timeMs back into the model so the
++              // editor's Hero scrubber opens on the current frame.
++              final priorOffset = done.focusFrameOffsetMs;
++              final useAutoPick = priorOffset == null;
++
++              // B&W thumbnail (load-bearing — gates the Hero offset
++              // resolution used by the color + line calls below). On
++              // failure we keep the pre-conversion thumbnail and skip
++              // the dependent variants; user-facing surfaces fall back
++              // to the explicit placeholder (parallel agent's resolver).
++              int pickedMs = priorOffset ?? 0;
++              bool bwOk = false;
++              try {
++                final bwResp = await _thumbChannel
++                    .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
++                      'inputPath': sourcePath,
++                      'outputPath': thumbPath,
++                      'timeMs': priorOffset ?? 0,
++                      'autoPick': useAutoPick,
++                      'grayscale': true,
++                    })
++                    .timeout(const Duration(seconds: 30));
++                pickedMs = (bwResp?['timeMs'] as int?) ?? priorOffset ?? 0;
++                // Wave Lobby — adopt the native segmentation centroid
++                // as the default hero crop offset. Lands on every fresh
++                // capture so the lobby + every thumbnail frames the
++                // practitioner instead of whatever the centre vertical
++                // band happens to be (a TV in Carl's QA case). Null
++                // when segmentation bailed / source was square — leave
++                // the existing value alone so a prior manual drag
++                // isn't wiped by a no-op.
++                final autoOffset = (bwResp?['autoHeroCropOffset'] as num?)
++                    ?.toDouble();
++                done = done.copyWith(
++                  thumbnailPath: PathResolver.toRelative(thumbPath),
++                  focusFrameOffsetMs: pickedMs,
++                  heroCropOffset: autoOffset ?? done.heroCropOffset,
++                );
++                bwOk = true;
++              } catch (e, st) {
++                await _logVariantFailure(
++                  exerciseId: exercise.id,
++                  variant: 'bw',
++                  error: e,
++                  stack: st,
++                );
++              }
+ 
+-            // Line-drawing thumbnail (used for line treatment). Sampled
+-            // from the converted line video at the same Hero offset
+-            // (raw + line are produced in lock-step so the timeline
+-            // matches).
+-            if (done.convertedFilePath != null) {
++              // Color thumbnail (used for original treatment).
++              // autoPick: false, grayscale: false — plain color frame, no
++              // body-focus segmentation. Sampled at the SAME Hero offset
++              // as the B&W run so all treatments are visually consistent.
++              // Independent failure: a B&W success doesn't gate this, and
++              // a color failure doesn't gate the line run.
+               try {
+-                final convertedPath = PathResolver.resolve(done.convertedFilePath!);
+-                final linePath = p.join(thumbDir, '${exercise.id}_thumb_line.jpg');
++                final colorPath = p.join(
++                  thumbDir,
++                  '${exercise.id}_thumb_color.jpg',
++                );
+                 await _thumbChannel
+                     .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-                  'inputPath': convertedPath,
+-                  'outputPath': linePath,
+-                  'timeMs': pickedMs,
+-                  'autoPick': false,
+-                  'grayscale': false,
+-                }).timeout(const Duration(seconds: 30));
++                      'inputPath': sourcePath,
++                      'outputPath': colorPath,
++                      'timeMs': pickedMs,
++                      'autoPick': false,
++                      'grayscale': false,
++                    })
++                    .timeout(const Duration(seconds: 30));
+               } catch (e, st) {
+                 await _logVariantFailure(
+                   exerciseId: exercise.id,
+-                  variant: 'line',
++                  variant: 'color',
+                   error: e,
+                   stack: st,
+                 );
+               }
++
++              // Line-drawing thumbnail (used for line treatment). Sampled
++              // from the converted line video at the same Hero offset
++              // (raw + line are produced in lock-step so the timeline
++              // matches).
++              if (done.convertedFilePath != null) {
++                try {
++                  final convertedPath = PathResolver.resolve(
++                    done.convertedFilePath!,
++                  );
++                  final linePath = p.join(
++                    thumbDir,
++                    '${exercise.id}_thumb_line.jpg',
++                  );
++                  await _thumbChannel
++                      .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
++                        'inputPath': convertedPath,
++                        'outputPath': linePath,
++                        'timeMs': pickedMs,
++                        'autoPick': false,
++                        'grayscale': false,
++                      })
++                      .timeout(const Duration(seconds: 30));
++                } catch (e, st) {
++                  await _logVariantFailure(
++                    exerciseId: exercise.id,
++                    variant: 'line',
++                    error: e,
++                    stack: st,
++                  );
++                }
++              }
++              // Silence the analyzer about unused `bwOk` — it's a future
++              // read-site (we may surface a UI banner on Hero-frame loss).
++              // Keeping the local so the diff stays minimal if/when that
++              // ships.
++              if (!bwOk) {
++                debugPrint(
++                  'Post-conversion B&W thumbnail unavailable for ${exercise.id}; '
++                  'practitioner surfaces will show the placeholder until backfill.',
++                );
++              }
+             }
+-            // Silence the analyzer about unused `bwOk` — it's a future
+-            // read-site (we may surface a UI banner on Hero-frame loss).
+-            // Keeping the local so the diff stays minimal if/when that
+-            // ships.
+-            if (!bwOk) {
+-              debugPrint(
+-                'Post-conversion B&W thumbnail unavailable for ${exercise.id}; '
+-                'practitioner surfaces will show the placeholder until backfill.',
++
++            // Probe the raw video duration via AVURLAsset so the "one rep" in
++            // the duration estimate reflects the actual clip length instead of
++            // the hardcoded AppConfig.secondsPerRep constant. Non-fatal — if the
++            // probe fails we leave videoDurationMs null and fall back.
++            try {
++              final rawPath = PathResolver.resolve(exercise.rawFilePath);
++              final ms = await _videoChannel
++                  .invokeMethod<int>('getVideoDuration', {'inputPath': rawPath})
++                  .timeout(
++                    const Duration(seconds: 10),
++                    onTimeout: () {
++                      throw TimeoutException(
++                        'Native getVideoDuration exceeded 10s '
++                        '(exercise=${exercise.id})',
++                      );
++                    },
++                  );
++              if (ms != null && ms > 0) {
++                done = done.copyWith(videoDurationMs: ms);
++              }
++            } catch (e) {
++              debugPrint('Video duration probe failed for ${exercise.id}: $e');
++              // Non-fatal — leave videoDurationMs unset, estimator falls back
++              // to AppConfig.secondsPerRep.
++            }
++
++            // Wave 28 — probe natural aspect ratio so the landscape player
++            // can size pills + the rotated treatment correctly without
++            // re-decoding. Stamped at rotation_quarters=0 (no rotation
++            // applied yet); the Studio rotate-90 button will rewrite both
++            // fields together. Non-fatal — null leaves consumers to derive
++            // at first paint.
++            final aspect = await _probeVideoAspectRatio(
++              done.absoluteRawFilePath,
++            );
++            if (aspect != null && aspect > 0) {
++              done = done.copyWith(
++                aspectRatio: aspect,
++                rotationQuarters: done.rotationQuarters ?? 0,
++              );
++            }
++          } else if (exercise.mediaType == MediaType.photo) {
++            // Wave 28 — same probe, photo flavour. Decoded via Flutter
++            // painting so we don't re-imread the source through OpenCV
++            // just for the dimensions.
++            final aspect = await _probePhotoAspectRatio(
++              done.absoluteRawFilePath,
++            );
++            if (aspect != null && aspect > 0) {
++              done = done.copyWith(
++                aspectRatio: aspect,
++                rotationQuarters: done.rotationQuarters ?? 0,
+               );
+             }
+-          }
+ 
+-          // Probe the raw video duration via AVURLAsset so the "one rep" in
+-          // the duration estimate reflects the actual clip length instead of
+-          // the hardcoded AppConfig.secondsPerRep constant. Non-fatal — if the
+-          // probe fails we leave videoDurationMs null and fall back.
+-          try {
+-            final rawPath = PathResolver.resolve(exercise.rawFilePath);
+-            final ms = await _videoChannel.invokeMethod<int>(
+-              'getVideoDuration',
+-              {'inputPath': rawPath},
+-            ).timeout(
+-              const Duration(seconds: 10),
+-              onTimeout: () {
+-                throw TimeoutException(
+-                  'Native getVideoDuration exceeded 10s '
+-                  '(exercise=${exercise.id})',
++            // Bundle 2b — three-treatment thumbnail variant pipeline for
++            // photos, symmetric to the video extractFrame trio above. Until
++            // this pass we stamped `thumbnailPath = rawFilePath`, which
++            // worked for the small-thumb surface but broke the lobby's
++            // `pickTreatmentPoster` (it `.replaceFirst('_thumb.jpg',
++            // '_thumb_line.jpg')` on the path — for photos the filename
++            // ended in `.heic` / `.jpg`, never `_thumb.jpg`, so the
++            // replace was a no-op and every "treatment" pulled the raw
++            // colour photo).
++            //
++            // The three files mirror the video naming convention so the
++            // bridge's `_resolveMediaPath` switch (`hero` / `hero_line` /
++            // `hero_color`) works without media-type branching, and the
++            // cloud upload + `get_plan_full` RPC route them through the
++            // same path-pattern infrastructure videos already use.
++            //
++            //   `{id}_thumb.jpg`        — B&W (greyscale) variant, default
++            //                              practitioner-facing surface
++            //                              (Studio cards, peek, filmstrip).
++            //   `{id}_thumb_color.jpg`  — raw colour, used by Original
++            //                              treatment + B&W via CSS filter.
++            //   `{id}_thumb_line.jpg`   — line-drawing JPG, used by Line
++            //                              treatment.
++            //
++            // OpenCV (already imported for line conversion) handles HEIC
++            // decoding on iOS and emits a JPEG output. The whole pass runs
++            // off the UI thread inside `_extractPhotoThumbnailVariants`
++            // via `compute()`. Failure here is non-fatal — the line
++            // drawing (gating publish) has already shipped, and the
++            // fallback below keeps the legacy thumbnailPath-as-raw
++            // behaviour so existing surfaces don't regress.
++            try {
++              final dir = await getApplicationDocumentsDirectory();
++              final thumbDir = p.join(dir.path, 'thumbnails');
++              await Directory(thumbDir).create(recursive: true);
++              final bwPath = p.join(thumbDir, '${exercise.id}_thumb.jpg');
++              final colorPath = p.join(
++                thumbDir,
++                '${exercise.id}_thumb_color.jpg',
++              );
++              final linePath = p.join(
++                thumbDir,
++                '${exercise.id}_thumb_line.jpg',
++              );
++              // Photo `_thumb_bw.jpg` — bytes-baked greyscale-plus-contrast
++              // sibling for the lobby's B&W treatment. See the isolate
++              // comment + `web-player/exercise_hero.js` for why this is
++              // SIBLING rather than overwriting `_thumb.jpg`: the
++              // canonical `_thumb.jpg` keeps its current bytes (so legacy
++              // practitioner surfaces don't change), and `_thumb_bw.jpg`
++              // is the explicit, presentation-only B&W bitmap consumed
++              // by surfaces that can't apply CSS filters (PDF export,
++              // html2canvas snapshot).
++              final thumbBwPath = p.join(
++                thumbDir,
++                '${exercise.id}_thumb_bw.jpg',
++              );
++
++              // Safe Mode downstream-variants fix (2026-05-22) — source the
++              // thumbnail variants from the safe-painted JPG when one was
++              // produced. Without this, `_thumb_bw.jpg` and
++              // `_thumb_color.jpg` are baked from the un-safe raw and the
++              // web player's lobby Hero surfaces a fully visible
++              // bystander even though the canonical raw archive was
++              // swapped. `done.safeRawFilePath` was stamped above in the
++              // success branch.
++              final rawAbs =
++                  done.absoluteSafeRawFilePath ?? exercise.absoluteRawFilePath;
++              final convertedAbs = done.absoluteConvertedFilePath;
++
++              await compute(
++                _extractPhotoThumbnailVariants,
++                _PhotoThumbArgs(
++                  rawPath: rawAbs,
++                  convertedPath: convertedAbs,
++                  bwOutPath: bwPath,
++                  colorOutPath: colorPath,
++                  lineOutPath: linePath,
++                  thumbBwOutPath: thumbBwPath,
++                ),
++              );
++
++              if (await File(bwPath).exists()) {
++                done = done.copyWith(
++                  thumbnailPath: PathResolver.toRelative(bwPath),
+                 );
+-              },
+-            );
+-            if (ms != null && ms > 0) {
+-              done = done.copyWith(videoDurationMs: ms);
++              }
++            } catch (e) {
++              debugPrint(
++                'Photo thumbnail variant extraction failed for '
++                '${exercise.id}: $e — falling back to legacy '
++                'thumbnailPath = rawFilePath',
++              );
++              // Fallback to legacy behaviour so existing UI surfaces don't
++              // regress when the variant pipeline fails (e.g. malformed
++              // HEIC). The treatment variants will be missing, but Studio
++              // / ClientSessions / peek render the raw colour photo as
++              // before.
++              if (done.thumbnailPath == null &&
++                  exercise.rawFilePath.isNotEmpty) {
++                done = done.copyWith(thumbnailPath: exercise.rawFilePath);
++              }
+             }
+-          } catch (e) {
+-            debugPrint('Video duration probe failed for ${exercise.id}: $e');
+-            // Non-fatal — leave videoDurationMs unset, estimator falls back
+-            // to AppConfig.secondsPerRep.
+           }
+ 
+-          // Wave 28 — probe natural aspect ratio so the landscape player
+-          // can size pills + the rotated treatment correctly without
+-          // re-decoding. Stamped at rotation_quarters=0 (no rotation
+-          // applied yet); the Studio rotate-90 button will rewrite both
+-          // fields together. Non-fatal — null leaves consumers to derive
+-          // at first paint.
+-          final aspect = await _probeVideoAspectRatio(done.absoluteRawFilePath);
+-          if (aspect != null && aspect > 0) {
+-            done = done.copyWith(
+-              aspectRatio: aspect,
+-              rotationQuarters: done.rotationQuarters ?? 0,
+-            );
+-          }
+-        } else if (exercise.mediaType == MediaType.photo) {
+-          // Wave 28 — same probe, photo flavour. Decoded via Flutter
+-          // painting so we don't re-imread the source through OpenCV
+-          // just for the dimensions.
+-          final aspect = await _probePhotoAspectRatio(done.absoluteRawFilePath);
+-          if (aspect != null && aspect > 0) {
+-            done = done.copyWith(
+-              aspectRatio: aspect,
+-              rotationQuarters: done.rotationQuarters ?? 0,
+-            );
++          await _storage.saveExercise(done);
++          if (!_updateController.isClosed) {
++            _updateController.add(done);
+           }
++          notifyListeners();
+ 
+-          // Bundle 2b — three-treatment thumbnail variant pipeline for
+-          // photos, symmetric to the video extractFrame trio above. Until
+-          // this pass we stamped `thumbnailPath = rawFilePath`, which
+-          // worked for the small-thumb surface but broke the lobby's
+-          // `pickTreatmentPoster` (it `.replaceFirst('_thumb.jpg',
+-          // '_thumb_line.jpg')` on the path — for photos the filename
+-          // ended in `.heic` / `.jpg`, never `_thumb.jpg`, so the
+-          // replace was a no-op and every "treatment" pulled the raw
+-          // colour photo).
+-          //
+-          // The three files mirror the video naming convention so the
+-          // bridge's `_resolveMediaPath` switch (`hero` / `hero_line` /
+-          // `hero_color`) works without media-type branching, and the
+-          // cloud upload + `get_plan_full` RPC route them through the
+-          // same path-pattern infrastructure videos already use.
+-          //
+-          //   `{id}_thumb.jpg`        — B&W (greyscale) variant, default
+-          //                              practitioner-facing surface
+-          //                              (Studio cards, peek, filmstrip).
+-          //   `{id}_thumb_color.jpg`  — raw colour, used by Original
+-          //                              treatment + B&W via CSS filter.
+-          //   `{id}_thumb_line.jpg`   — line-drawing JPG, used by Line
+-          //                              treatment.
+-          //
+-          // OpenCV (already imported for line conversion) handles HEIC
+-          // decoding on iOS and emits a JPEG output. The whole pass runs
+-          // off the UI thread inside `_extractPhotoThumbnailVariants`
+-          // via `compute()`. Failure here is non-fatal — the line
+-          // drawing (gating publish) has already shipped, and the
+-          // fallback below keeps the legacy thumbnailPath-as-raw
+-          // behaviour so existing surfaces don't regress.
++          // Fire-and-forget raw archive — compresses the raw video to a 720p
++          // H.264 copy in {Documents}/archive/ so we can re-run better
++          // line-drawing filters against the original footage later. A failure
++          // here must not disturb the main conversion flow.
++          unawaited(_archiveRawVideo(done));
++        } on SafeModeRejection catch (rejection) {
++          // Safe Mode fail-closed. Two reasons today:
++          // [SafeModeRejectionReason.missRateExceeded] from the video
++          // path when the native Vision pass missed too many frames, and
++          // [SafeModeRejectionReason.missingFaceEmbedding] from the
++          // photo path when the cached subject embedding is gone at
++          // conversion time. Both delete the row from SQLite and
++          // broadcast on the rejection stream so the capture screen can
++          // show the toast. Best-effort SQLite delete; failure logs but
++          // doesn't re-throw (the row will become an orphan but the
++          // user gets the toast either way).
++          debugPrint('Safe Mode rejected ${rejection.exerciseId}: $rejection');
+           try {
+-            final dir = await getApplicationDocumentsDirectory();
+-            final thumbDir = p.join(dir.path, 'thumbnails');
+-            await Directory(thumbDir).create(recursive: true);
+-            final bwPath =
+-                p.join(thumbDir, '${exercise.id}_thumb.jpg');
+-            final colorPath =
+-                p.join(thumbDir, '${exercise.id}_thumb_color.jpg');
+-            final linePath =
+-                p.join(thumbDir, '${exercise.id}_thumb_line.jpg');
+-            // Photo `_thumb_bw.jpg` — bytes-baked greyscale-plus-contrast
+-            // sibling for the lobby's B&W treatment. See the isolate
+-            // comment + `web-player/exercise_hero.js` for why this is
+-            // SIBLING rather than overwriting `_thumb.jpg`: the
+-            // canonical `_thumb.jpg` keeps its current bytes (so legacy
+-            // practitioner surfaces don't change), and `_thumb_bw.jpg`
+-            // is the explicit, presentation-only B&W bitmap consumed
+-            // by surfaces that can't apply CSS filters (PDF export,
+-            // html2canvas snapshot).
+-            final thumbBwPath =
+-                p.join(thumbDir, '${exercise.id}_thumb_bw.jpg');
+-
+-            // Safe Mode downstream-variants fix (2026-05-22) — source the
+-            // thumbnail variants from the safe-painted JPG when one was
+-            // produced. Without this, `_thumb_bw.jpg` and
+-            // `_thumb_color.jpg` are baked from the un-safe raw and the
+-            // web player's lobby Hero surfaces a fully visible
+-            // bystander even though the canonical raw archive was
+-            // swapped. `done.safeRawFilePath` was stamped above in the
+-            // success branch.
+-            final rawAbs = done.absoluteSafeRawFilePath ??
+-                exercise.absoluteRawFilePath;
+-            final convertedAbs = done.absoluteConvertedFilePath;
+-
+-            await compute(_extractPhotoThumbnailVariants, _PhotoThumbArgs(
+-              rawPath: rawAbs,
+-              convertedPath: convertedAbs,
+-              bwOutPath: bwPath,
+-              colorOutPath: colorPath,
+-              lineOutPath: linePath,
+-              thumbBwOutPath: thumbBwPath,
+-            ));
+-
+-            if (await File(bwPath).exists()) {
+-              done = done.copyWith(
+-                thumbnailPath: PathResolver.toRelative(bwPath),
+-              );
+-            }
++            await _storage.deleteExercise(rejection.exerciseId);
+           } catch (e) {
+             debugPrint(
+-              'Photo thumbnail variant extraction failed for '
+-              '${exercise.id}: $e — falling back to legacy '
+-              'thumbnailPath = rawFilePath',
++              'Safe Mode rejection: deleteExercise failed for '
++              '${rejection.exerciseId}: $e',
+             );
+-            // Fallback to legacy behaviour so existing UI surfaces don't
+-            // regress when the variant pipeline fails (e.g. malformed
+-            // HEIC). The treatment variants will be missing, but Studio
+-            // / ClientSessions / peek render the raw colour photo as
+-            // before.
+-            if (done.thumbnailPath == null &&
+-                exercise.rawFilePath.isNotEmpty) {
+-              done = done.copyWith(thumbnailPath: exercise.rawFilePath);
+-            }
+           }
+-        }
++          if (!_rejectionController.isClosed) {
++            _rejectionController.add(rejection);
++          }
++          notifyListeners();
++        } catch (e, stack) {
++          // Write error to a log file for debugging (readable from simulator filesystem)
++          try {
++            final logDir = await getApplicationDocumentsDirectory();
++            final logFile = File(p.join(logDir.path, 'conversion_error.log'));
++            await logFile.writeAsString(
++              '${DateTime.now()}\nExercise: ${exercise.id}\n'
++              'Raw file: ${exercise.rawFilePath}\n'
++              'Error: $e\n\nStack:\n$stack\n\n',
++              mode: FileMode.append,
++            );
++          } catch (_) {
++            // Log-of-log swallow. Sanctioned site: writing the
++            // conversion-error fallback log already failed, so we can't
++            // route through `loudSwallow` (which would recurse into this
++            // same log path on its own failure). Legacy breadcrumb only;
++            // primary observability signal travels via the parent catch's
++            // structured handler.
++          }
+ 
+-        await _storage.saveExercise(done);
+-        if (!_updateController.isClosed) {
+-          _updateController.add(done);
+-        }
+-        notifyListeners();
++          // Re-read from the database to preserve thumbnailPath. Round 2 —
++          // getExerciseById hydrates child sets so the failure-path save
++          // doesn't wipe the seeded first set.
++          final base =
++              (await _storage.getExerciseById(exercise.id)) ?? converting;
+ 
+-        // Fire-and-forget raw archive — compresses the raw video to a 720p
+-        // H.264 copy in {Documents}/archive/ so we can re-run better
+-        // line-drawing filters against the original footage later. A failure
+-        // here must not disturb the main conversion flow.
+-        unawaited(_archiveRawVideo(done));
+-      } on SafeModeRejection catch (rejection) {
+-        // Safe Mode fail-closed. Two reasons today:
+-        // [SafeModeRejectionReason.missRateExceeded] from the video
+-        // path when the native Vision pass missed too many frames, and
+-        // [SafeModeRejectionReason.missingFaceEmbedding] from the
+-        // photo path when the cached subject embedding is gone at
+-        // conversion time. Both delete the row from SQLite and
+-        // broadcast on the rejection stream so the capture screen can
+-        // show the toast. Best-effort SQLite delete; failure logs but
+-        // doesn't re-throw (the row will become an orphan but the
+-        // user gets the toast either way).
+-        debugPrint('Safe Mode rejected ${rejection.exerciseId}: $rejection');
+-        try {
+-          await _storage.deleteExercise(rejection.exerciseId);
+-        } catch (e) {
+-          debugPrint(
+-              'Safe Mode rejection: deleteExercise failed for '
+-              '${rejection.exerciseId}: $e');
+-        }
+-        if (!_rejectionController.isClosed) {
+-          _rejectionController.add(rejection);
+-        }
+-        notifyListeners();
+-      } catch (e, stack) {
+-        // Write error to a log file for debugging (readable from simulator filesystem)
+-        try {
+-          final logDir = await getApplicationDocumentsDirectory();
+-          final logFile = File(p.join(logDir.path, 'conversion_error.log'));
+-          await logFile.writeAsString(
+-            '${DateTime.now()}\nExercise: ${exercise.id}\n'
+-            'Raw file: ${exercise.rawFilePath}\n'
+-            'Error: $e\n\nStack:\n$stack\n\n',
+-            mode: FileMode.append,
++          final failed = base.copyWith(
++            conversionStatus: ConversionStatus.failed,
+           );
+-        } catch (_) {
+-          // Log-of-log swallow. Sanctioned site: writing the
+-          // conversion-error fallback log already failed, so we can't
+-          // route through `loudSwallow` (which would recurse into this
+-          // same log path on its own failure). Legacy breadcrumb only;
+-          // primary observability signal travels via the parent catch's
+-          // structured handler.
+-        }
+-
+-        // Re-read from the database to preserve thumbnailPath. Round 2 —
+-        // getExerciseById hydrates child sets so the failure-path save
+-        // doesn't wipe the seeded first set.
+-        final base = (await _storage.getExerciseById(exercise.id)) ?? converting;
+-
+-        final failed = base.copyWith(
+-          conversionStatus: ConversionStatus.failed,
+-        );
+-        await _storage.saveExercise(failed);
+-        if (!_updateController.isClosed) {
+-          _updateController.add(failed);
++          await _storage.saveExercise(failed);
++          if (!_updateController.isClosed) {
++            _updateController.add(failed);
++          }
++          notifyListeners();
++          debugPrint('Conversion failed for ${exercise.id}: $e');
+         }
+-        notifyListeners();
+-        debugPrint('Conversion failed for ${exercise.id}: $e');
+       }
+-    }
+     } catch (e, stack) {
+       // Last-resort catch — covers any exception that escapes the inner
+       // try (e.g. `saveExercise(converting)` hitting a SQLite lock). Logs
+@@ -942,14 +1004,14 @@ class ConversionService extends ChangeNotifier {
+       try {
+         final bwResp = await _thumbChannel
+             .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-          'inputPath': sourcePath,
+-          'outputPath': thumbPath,
+-          'timeMs': clampedMs,
+-          'autoPick': false,
+-          'grayscale': true,
+-        }).timeout(const Duration(seconds: 30));
+-        final autoOffset =
+-            (bwResp?['autoHeroCropOffset'] as num?)?.toDouble();
++              'inputPath': sourcePath,
++              'outputPath': thumbPath,
++              'timeMs': clampedMs,
++              'autoPick': false,
++              'grayscale': true,
++            })
++            .timeout(const Duration(seconds: 30));
++        final autoOffset = (bwResp?['autoHeroCropOffset'] as num?)?.toDouble();
+         next = next.copyWith(
+           thumbnailPath: PathResolver.toRelative(thumbPath),
+           heroCropOffset: autoOffset ?? next.heroCropOffset,
+@@ -971,12 +1033,13 @@ class ConversionService extends ChangeNotifier {
+         final colorPath = p.join(thumbDir, '${exercise.id}_thumb_color.jpg');
+         await _thumbChannel
+             .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-          'inputPath': sourcePath,
+-          'outputPath': colorPath,
+-          'timeMs': clampedMs,
+-          'autoPick': false,
+-          'grayscale': false,
+-        }).timeout(const Duration(seconds: 30));
++              'inputPath': sourcePath,
++              'outputPath': colorPath,
++              'timeMs': clampedMs,
++              'autoPick': false,
++              'grayscale': false,
++            })
++            .timeout(const Duration(seconds: 30));
+       } catch (e, st) {
+         await _logVariantFailure(
+           exerciseId: exercise.id,
+@@ -991,16 +1054,19 @@ class ConversionService extends ChangeNotifier {
+       // same offset (the converted video shares the raw timeline).
+       if (exercise.convertedFilePath != null) {
+         try {
+-          final convertedPath = PathResolver.resolve(exercise.convertedFilePath!);
++          final convertedPath = PathResolver.resolve(
++            exercise.convertedFilePath!,
++          );
+           final linePath = p.join(thumbDir, '${exercise.id}_thumb_line.jpg');
+           await _thumbChannel
+               .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-            'inputPath': convertedPath,
+-            'outputPath': linePath,
+-            'timeMs': clampedMs,
+-            'autoPick': false,
+-            'grayscale': false,
+-          }).timeout(const Duration(seconds: 30));
++                'inputPath': convertedPath,
++                'outputPath': linePath,
++                'timeMs': clampedMs,
++                'autoPick': false,
++                'grayscale': false,
++              })
++              .timeout(const Duration(seconds: 30));
+         } catch (e, st) {
+           await _logVariantFailure(
+             exerciseId: exercise.id,
+@@ -1046,10 +1112,11 @@ class ConversionService extends ChangeNotifier {
+   Future<double?> getRotatedAspect(String absolutePath) async {
+     if (absolutePath.isEmpty) return null;
+     try {
+-      final aspect = await _videoChannel.invokeMethod<double>(
+-        'getVideoRotatedAspect',
+-        {'inputPath': absolutePath},
+-      ).timeout(const Duration(seconds: 5));
++      final aspect = await _videoChannel
++          .invokeMethod<double>('getVideoRotatedAspect', {
++            'inputPath': absolutePath,
++          })
++          .timeout(const Duration(seconds: 5));
+       if (aspect != null && aspect > 0) return aspect;
+       return null;
+     } catch (e) {
+@@ -1076,9 +1143,14 @@ class ConversionService extends ChangeNotifier {
+       // Extract a thumbnail immediately so the UI has something to show.
+       try {
+         final thumbPath = await _extractVideoThumbnail(
+-            exercise.absoluteRawFilePath, exercise.id, dir.path);
++          exercise.absoluteRawFilePath,
++          exercise.id,
++          dir.path,
++        );
+         if (thumbPath != null) {
+-          final withThumb = exercise.copyWith(thumbnailPath: PathResolver.toRelative(thumbPath));
++          final withThumb = exercise.copyWith(
++            thumbnailPath: PathResolver.toRelative(thumbPath),
++          );
+           await _storage.saveExercise(withThumb);
+           if (!_updateController.isClosed) {
+             _updateController.add(withThumb);
+@@ -1123,47 +1195,71 @@ class ConversionService extends ChangeNotifier {
+       // regardless of the raw capture extension, and the upload path on
+       // Supabase is also `.segmented.mp4`. Keeping the on-disk suffix
+       // aligned makes it easier to grep / reason about.
+-      final segmentedOutputPath =
+-          p.join(convertedDir, '${exercise.id}_segmented.mp4');
++      final segmentedOutputPath = p.join(
++        convertedDir,
++        '${exercise.id}_segmented.mp4',
++      );
+       // Milestone P2: the Vision mask is emitted as a THIRD output — a
+       // grayscale H.264 mp4 that's pixel-perfect aligned with the segmented
+       // composite. Upload lands at `{...}.mask.mp4` in raw-archive; today
+       // it has no consumer (insurance for future playback-time compositing).
+-      final maskOutputPath =
+-          p.join(convertedDir, '${exercise.id}_mask.mp4');
+-      // Safe Mode (2026-05-21) — when the session is inside an
+-      // enforcing premises the native pipeline writes a 4th output with
+-      // coral silhouettes baked over bystanders. Bypassed if Safe Mode
+-      // is off (most sessions); the file simply isn't produced.
+-      String? safeOutputPath;
+-      try {
+-        if (SafeModeService.instance.isActive) {
+-          safeOutputPath = p.join(convertedDir, '${exercise.id}_safe.mp4');
+-        }
+-      } catch (_) {
+-        // Service not initialised (e.g. tests). Fall through with no
+-        // Safe Mode pass — line drawing + segmented still happen.
+-      }
++      final maskOutputPath = p.join(convertedDir, '${exercise.id}_mask.mp4');
++      // Safe Mode v2 (2026-05-25). v1 video paths (single-call native
++      // `convertVideo` with `safeOutputPath`) have been removed. When
++      // the capture was inside an enforcing premises, the safe variant
++      // is now produced by a SEPARATE native pass —
++      // `applySafeModeV2ToVideo` — invoked after the line / segmented
++      // / mask outputs land. Subject identification uses
++      // MobileFaceNet embeddings via the bound client (same gate as
++      // v2 photo), not the v1 largest-bbox heuristic.
++      //
++      // Gate on the CAPTURE-time stamp (`exercise.safeModeActive`),
++      // not the runtime [SafeModeService.instance.isActive] check.
++      // The conversion runs asynchronously after capture; the practitioner
++      // may have walked out of the polygon between shutter and conversion,
++      // but the capture intent was Safe Mode. The stamp is the source of
++      // truth — matches the photo branch's policy.
+       try {
+         final segResult = await _convertVideo(
+           exercise.absoluteRawFilePath,
+           videoOutputPath,
+           segmentedOutputPath: segmentedOutputPath,
+           maskOutputPath: maskOutputPath,
+-          safeOutputPath: safeOutputPath,
+           includeAudio: AppConfig.audioMuxEnabled,
+         );
++
++        // Step 2: Safe Mode v2 video pass (post-line-drawing).
++        // Produces `{exerciseId}_safe.mp4` from the raw source via
++        // first-frame identify + Vision tracker + sparse re-confirm
++        // (per `docs/specs/2026-05-25-safe-mode-v2-video.md` section
++        // 5 hybrid recommendation). The native side emits per-frame
++        // progress on
++        // [_safeModeV2VideoProgressChannel] which we forward into
++        // [onSafeModeV2VideoProgress] so the Studio exercise card can
++        // render a determinate coral progress bar.
++        String? safeVideoPath;
++        double safeVideoMissRate = 0.0;
++        if (exercise.safeModeActive) {
++          final safeOutResult = await _applySafeModeV2ToVideo(
++            exercise: exercise,
++            destPath: p.join(convertedDir, '${exercise.id}_safe.mp4'),
++          );
++          safeVideoPath = safeOutResult.safePath;
++          safeVideoMissRate = safeOutResult.safeMissRate;
++        }
++
+         return _ConvertResult(
+           convertedPath: videoOutputPath,
+           segmentedPath: segResult.segmentedPath,
+           maskPath: segResult.maskPath,
+-          safePath: segResult.safePath,
+-          safeMissRate: segResult.safeMissRate,
++          safePath: safeVideoPath,
++          safeMissRate: safeVideoMissRate,
+         );
+       } catch (e, stack) {
+         debugPrint(
+-            'Full video conversion failed for ${exercise.id}: $e — '
+-            'falling back to key-frame extraction');
++          'Full video conversion failed for ${exercise.id}: $e — '
++          'falling back to key-frame extraction',
++        );
+         try {
+           final logDir = await getApplicationDocumentsDirectory();
+           final logFile = File(p.join(logDir.path, 'conversion_error.log'));
+@@ -1182,10 +1278,11 @@ class ConversionService extends ChangeNotifier {
+       }
+ 
+       // Fallback: extract a key frame and convert to a still line drawing.
+-      final stillOutputPath =
+-          p.join(convertedDir, '${exercise.id}_line.jpg');
++      final stillOutputPath = p.join(convertedDir, '${exercise.id}_line.jpg');
+       await _convertVideoViaFrameExtraction(
+-          exercise.absoluteRawFilePath, stillOutputPath);
++        exercise.absoluteRawFilePath,
++        stillOutputPath,
++      );
+       return _ConvertResult(convertedPath: stillOutputPath);
+     } else {
+       // Safe Mode downstream-variants fix (2026-05-22). The photo branch
+@@ -1234,8 +1331,7 @@ class ConversionService extends ChangeNotifier {
+         if (subjectEmbeddings.isEmpty) {
+           try {
+             final logDir = await getApplicationDocumentsDirectory();
+-            final logFile =
+-                File(p.join(logDir.path, 'conversion_error.log'));
++            final logFile = File(p.join(logDir.path, 'conversion_error.log'));
+             await logFile.writeAsString(
+               '${DateTime.now()} [applySafeModeV2ToPhoto refused: '
+               'no embedding for client=${clientId ?? "<none>"}]\n\n',
+@@ -1251,8 +1347,7 @@ class ConversionService extends ChangeNotifier {
+           );
+         } else {
+           try {
+-            final candidate =
+-                p.join(convertedDir, '${exercise.id}_safe.jpg');
++            final candidate = p.join(convertedDir, '${exercise.id}_safe.jpg');
+             final threshold = await _resolveSafeModeV2Threshold(null);
+             // Multi-reference (2026-05-24, Wave-D): native takes
+             // `subjectEmbeddings: List<Data>`. Pass the full slot set
+@@ -1260,14 +1355,15 @@ class ConversionService extends ChangeNotifier {
+             // legacy single avatar embedding lives at index 0 alone.
+             final resp = await _videoChannel
+                 .invokeMethod<Map<dynamic, dynamic>>(
+-              'applySafeModeV2ToPhoto',
+-              <String, dynamic>{
+-                'srcPath': exercise.absoluteRawFilePath,
+-                'destPath': candidate,
+-                'subjectEmbeddings': subjectEmbeddings,
+-                'threshold': threshold,
+-              },
+-            ).timeout(const Duration(seconds: 30));
++                  'applySafeModeV2ToPhoto',
++                  <String, dynamic>{
++                    'srcPath': exercise.absoluteRawFilePath,
++                    'destPath': candidate,
++                    'subjectEmbeddings': subjectEmbeddings,
++                    'threshold': threshold,
++                  },
++                )
++                .timeout(const Duration(seconds: 30));
+             if (resp == null) {
+               throw StateError('applySafeModeV2ToPhoto returned null');
+             }
+@@ -1287,8 +1383,7 @@ class ConversionService extends ChangeNotifier {
+             );
+             try {
+               final logDir = await getApplicationDocumentsDirectory();
+-              final logFile =
+-                  File(p.join(logDir.path, 'conversion_error.log'));
++              final logFile = File(p.join(logDir.path, 'conversion_error.log'));
+               await logFile.writeAsString(
+                 '${DateTime.now()} [applySafeModeV2ToPhoto failed]\n$e\n$stack\n\n',
+                 mode: FileMode.append,
+@@ -1304,11 +1399,9 @@ class ConversionService extends ChangeNotifier {
+       // one, otherwise the raw capture. Every downstream pass below
+       // reads from this so the bystander coral paint propagates into
+       // line drawing, body-focus segmented JPG, and thumbnail variants.
+-      final canonicalSource =
+-          safePhotoPath ?? exercise.absoluteRawFilePath;
++      final canonicalSource = safePhotoPath ?? exercise.absoluteRawFilePath;
+ 
+-      final convertedPath =
+-          p.join(convertedDir, '${exercise.id}_line$ext');
++      final convertedPath = p.join(convertedDir, '${exercise.id}_line$ext');
+       await _convertPhoto(canonicalSource, convertedPath);
+ 
+       // Wave 36 — body-focus segmented variant for exercise photos.
+@@ -1332,12 +1425,8 @@ class ConversionService extends ChangeNotifier {
+       // coral pixels rather than the original bystander.
+       String? segmentedPhotoPath;
+       try {
+-        final candidate =
+-            p.join(convertedDir, '${exercise.id}.segmented.jpg');
+-        await _convertPhotoBodyFocus(
+-          canonicalSource,
+-          candidate,
+-        );
++        final candidate = p.join(convertedDir, '${exercise.id}.segmented.jpg');
++        await _convertPhotoBodyFocus(canonicalSource, candidate);
+         if (await File(candidate).exists()) {
+           segmentedPhotoPath = candidate;
+         }
+@@ -1383,19 +1472,18 @@ class ConversionService extends ChangeNotifier {
+     String inputPath,
+     String outputPath,
+   ) async {
+-    final dynamic resp = await _videoChannel.invokeMethod<Object?>(
+-      'processPhotoBodyFocus',
+-      <String, dynamic>{
+-        'rawPath': inputPath,
+-        'outPath': outputPath,
+-      },
+-    ).timeout(
+-      const Duration(seconds: 30),
+-      onTimeout: () => throw TimeoutException(
+-        'Photo body-focus exceeded 30s — Vision likely hung '
+-        '(inputPath=$inputPath)',
+-      ),
+-    );
++    final dynamic resp = await _videoChannel
++        .invokeMethod<Object?>('processPhotoBodyFocus', <String, dynamic>{
++          'rawPath': inputPath,
++          'outPath': outputPath,
++        })
++        .timeout(
++          const Duration(seconds: 30),
++          onTimeout: () => throw TimeoutException(
++            'Photo body-focus exceeded 30s — Vision likely hung '
++            '(inputPath=$inputPath)',
++          ),
++        );
+     if (resp is! Map || resp['success'] != true) {
+       throw StateError('processPhotoBodyFocus returned unexpected: $resp');
+     }
+@@ -1502,7 +1590,10 @@ class ConversionService extends ChangeNotifier {
+   /// 2. OpenCV VideoCapture (works on Android, may fail on iOS)
+   /// 3. video_thumbnail package (cross-platform fallback)
+   Future<String?> _extractVideoThumbnail(
+-      String videoPath, String exerciseId, String baseDir) async {
++    String videoPath,
++    String exerciseId,
++    String baseDir,
++  ) async {
+     final thumbDir = Directory(p.join(baseDir, 'thumbnails'));
+     await thumbDir.create(recursive: true);
+     final thumbPath = p.join(thumbDir.path, '${exerciseId}_thumb.jpg');
+@@ -1512,26 +1603,25 @@ class ConversionService extends ChangeNotifier {
+     // the client is readable at small sizes. The line-drawing treatment
+     // is preserved on the client-facing web player only.
+     try {
+-      final result = await _thumbChannel.invokeMethod<Map<dynamic, dynamic>>(
+-        'extractFrame',
+-        {
+-          'inputPath': videoPath,
+-          'outputPath': thumbPath,
+-          // `timeMs` ignored when autoPick=true; native picks a motion-peak
+-          // frame and crops tight around the person.
+-          'timeMs': 0,
+-          'autoPick': true,
+-          'grayscale': true,
+-        },
+-      ).timeout(
+-        const Duration(seconds: 30),
+-        onTimeout: () {
+-          throw TimeoutException(
+-            'Native thumb extractFrame exceeded 30s '
+-            '(exercise=$exerciseId)',
++      final result = await _thumbChannel
++          .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
++            'inputPath': videoPath,
++            'outputPath': thumbPath,
++            // `timeMs` ignored when autoPick=true; native picks a motion-peak
++            // frame and crops tight around the person.
++            'timeMs': 0,
++            'autoPick': true,
++            'grayscale': true,
++          })
++          .timeout(
++            const Duration(seconds: 30),
++            onTimeout: () {
++              throw TimeoutException(
++                'Native thumb extractFrame exceeded 30s '
++                '(exercise=$exerciseId)',
++              );
++            },
+           );
+-        },
+-      );
+       if (result != null && await File(thumbPath).exists()) {
+         debugPrint('Native thumb channel succeeded: $thumbPath');
+         return thumbPath;
+@@ -1557,36 +1647,32 @@ class ConversionService extends ChangeNotifier {
+         source: 'ConversionService._extractVideoThumbnail',
+         severity: 'warn',
+         message: e.toString(),
+-        meta: {
+-          'exercise_id': exerciseId,
+-          'video_path': videoPath,
+-        },
++        meta: {'exercise_id': exerciseId, 'video_path': videoPath},
+         swallow: true,
+       );
+     }
+ 
+     // Attempt 1: Full native video converter channel.
+     try {
+-      final result = await _videoChannel.invokeMethod<Map>(
+-        'extractThumbnail',
+-        {
+-          'inputPath': videoPath,
+-          'outputPath': thumbPath,
+-          // `timeMs` ignored when autoPick=true; native picks a motion-peak
+-          // frame and crops tight around the person.
+-          'timeMs': 0,
+-          'autoPick': true,
+-          'grayscale': true,
+-        },
+-      ).timeout(
+-        const Duration(seconds: 30),
+-        onTimeout: () {
+-          throw TimeoutException(
+-            'Native extractThumbnail exceeded 30s '
+-            '(exercise=$exerciseId)',
++      final result = await _videoChannel
++          .invokeMethod<Map>('extractThumbnail', {
++            'inputPath': videoPath,
++            'outputPath': thumbPath,
++            // `timeMs` ignored when autoPick=true; native picks a motion-peak
++            // frame and crops tight around the person.
++            'timeMs': 0,
++            'autoPick': true,
++            'grayscale': true,
++          })
++          .timeout(
++            const Duration(seconds: 30),
++            onTimeout: () {
++              throw TimeoutException(
++                'Native extractThumbnail exceeded 30s '
++                '(exercise=$exerciseId)',
++              );
++            },
+           );
+-        },
+-      );
+       if (result != null && result['success'] == true) {
+         debugPrint('Native thumbnail extraction succeeded');
+         return thumbPath;
+@@ -1604,8 +1690,11 @@ class ConversionService extends ChangeNotifier {
+         try {
+           final (success, frame) = cap.read();
+           if (success && !frame.isEmpty) {
+-            cv.imwrite(thumbPath, frame,
+-                params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 85]));
++            cv.imwrite(
++              thumbPath,
++              frame,
++              params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 85]),
++            );
+             frame.dispose();
+             return thumbPath;
+           }
+@@ -1621,8 +1710,10 @@ class ConversionService extends ChangeNotifier {
+     }
+ 
+     // Attempt 3: video_thumbnail package (uses AVAssetImageGenerator on iOS).
+-    debugPrint('OpenCV VideoCapture failed for thumbnail -- '
+-        'falling back to video_thumbnail package');
++    debugPrint(
++      'OpenCV VideoCapture failed for thumbnail -- '
++      'falling back to video_thumbnail package',
++    );
+     for (final videoUri in [videoPath, 'file://$videoPath']) {
+       try {
+         final Uint8List? bytes = await vt.VideoThumbnail.thumbnailData(
+@@ -1708,7 +1799,6 @@ class ConversionService extends ChangeNotifier {
+     String outputPath, {
+     String? segmentedOutputPath,
+     String? maskOutputPath,
+-    String? safeOutputPath,
+     bool includeAudio = true,
+   }) async {
+     // --- Attempt 1: Native iOS platform channel ---
+@@ -1727,61 +1817,52 @@ class ConversionService extends ChangeNotifier {
+       if (maskOutputPath != null) {
+         args['maskOutputPath'] = maskOutputPath;
+       }
+-      // Safe Mode (2026-05-21) — when set, the native side runs a 4th
+-      // output pass that composites a coral silhouette over every
+-      // segmented person OTHER than the largest one (identified via
+-      // VNDetectHumanRectanglesRequest). Failures inside that pass are
+-      // non-fatal — the line drawing + segmented outputs still ship.
+-      if (safeOutputPath != null) {
+-        args['safeOutputPath'] = safeOutputPath;
+-        args['safeModeEnabled'] = true;
+-      }
++      // Safe Mode v1 removal (2026-05-25). The v1 path's
++      // `safeOutputPath` + `safeModeEnabled` flags routed through
++      // `convertVideo` for the largest-bbox-wins heuristic. v2 video
++      // runs as a separate `applySafeModeV2ToVideo` pass after the
++      // line / segmented / mask outputs land — see
++      // [_applySafeModeV2ToVideo] in this file and the architectural
++      // decision in `docs/specs/2026-05-25-safe-mode-v2-video.md`
++      // section 6.
+       // Hard ceiling — if the native side stalls (AVAssetWriter drain
+-       // deadlock, disk backpressure, etc.) we'd otherwise wedge the entire
++      // deadlock, disk backpressure, etc.) we'd otherwise wedge the entire
+       // ConversionService queue forever. 3 min is ~30x the worst realistic
+       // runtime for a 30s capture at 30fps; anything longer is pathological.
+-      final result = await _videoChannel.invokeMethod<Map>(
+-        'convertVideo',
+-        args,
+-      ).timeout(
+-        const Duration(minutes: 3),
+-        onTimeout: () {
+-          throw TimeoutException(
+-            'Native convertVideo exceeded 3 min — treating as failed '
+-            '(inputPath=$inputPath)',
++      final result = await _videoChannel
++          .invokeMethod<Map>('convertVideo', args)
++          .timeout(
++            const Duration(minutes: 3),
++            onTimeout: () {
++              throw TimeoutException(
++                'Native convertVideo exceeded 3 min — treating as failed '
++                '(inputPath=$inputPath)',
++              );
++            },
+           );
+-        },
+-      );
+       if (result != null && result['success'] == true) {
+         final segPath = result['segmentedOutputPath'] as String?;
+         final maskPath = result['maskOutputPath'] as String?;
+-        final safePath = result['safeOutputPath'] as String?;
+-        final safeMiss =
+-            (result['safeFramesMissedRate'] as num?)?.toDouble() ?? 0.0;
+         debugPrint(
+-            'Native video conversion complete: '
+-            '${result["framesProcessed"]} frames '
+-            '(audioSamplesWritten=${result["audioSamplesWritten"]}, '
+-            'audioMuxEnabled=${AppConfig.audioMuxEnabled}, '
+-            'segFrames=${result["segFramesProcessed"] ?? 0}, '
+-            'maskFrames=${result["maskFramesProcessed"] ?? 0}, '
+-            'safeFrames=${result["safeFramesProcessed"] ?? 0}, '
+-            'safeMissRate=${safeMiss.toStringAsFixed(3)}) -> $outputPath');
+-        return _NativeVideoResult(
+-          segmentedPath: segPath,
+-          maskPath: maskPath,
+-          safePath: safePath,
+-          safeMissRate: safeMiss,
++          'Native video conversion complete: '
++          '${result["framesProcessed"]} frames '
++          '(audioSamplesWritten=${result["audioSamplesWritten"]}, '
++          'audioMuxEnabled=${AppConfig.audioMuxEnabled}, '
++          'segFrames=${result["segFramesProcessed"] ?? 0}, '
++          'maskFrames=${result["maskFramesProcessed"] ?? 0}) -> $outputPath',
+         );
++        return _NativeVideoResult(segmentedPath: segPath, maskPath: maskPath);
+       }
+     } on PlatformException catch (e) {
+       debugPrint(
+-          'Native video conversion failed: ${e.code} - ${e.message} -- '
+-          'falling back to OpenCV VideoCapture');
++        'Native video conversion failed: ${e.code} - ${e.message} -- '
++        'falling back to OpenCV VideoCapture',
++      );
+     } on MissingPluginException {
+       debugPrint(
+-          'Native video channel not available (not iOS?) -- '
+-          'falling back to OpenCV VideoCapture');
++        'Native video channel not available (not iOS?) -- '
++        'falling back to OpenCV VideoCapture',
++      );
+     }
+ 
+     // --- Attempt 2: OpenCV VideoCapture/VideoWriter ---
+@@ -1789,13 +1870,187 @@ class ConversionService extends ChangeNotifier {
+     return const _NativeVideoResult();
+   }
+ 
++  /// Safe Mode v2 video pass (2026-05-25). Invokes the native
++  /// `applySafeModeV2ToVideo` platform-channel method which runs the
++  /// hybrid first-frame-identify + Vision tracker + sparse re-confirm
++  /// pipeline per `docs/specs/2026-05-25-safe-mode-v2-video.md`.
++  ///
++  /// Resolves the bound client's multi-reference embedding slots via
++  /// [_resolveSubjectEmbeddings] (same source as the v2 photo path);
++  /// throws [SafeModeRejection] with
++  /// [SafeModeRejectionReason.missingFaceEmbedding] when none are
++  /// available so the upstream queue handler deletes the exercise row
++  /// and surfaces a coral toast (no silent fallback per
++  /// `feedback_no_silent_fallbacks`).
++  ///
++  /// Subscribes once to the native progress EventChannel for the
++  /// duration of the call and forwards the per-frame fractions into
++  /// [onSafeModeV2VideoProgress] tagged with [ExerciseCapture.id] so
++  /// the Studio exercise card can render a determinate coral
++  /// progress bar bound to the matching exercise.
++  ///
++  /// The native side returns
++  ///   `{ success: bool, safeMissRate: double, framesProcessed: int,
++  ///      durationMs: int }`
++  /// on success. The miss-rate semantics carry forward verbatim from
++  /// v1 video — fraction of frames where Vision detected zero humans
++  /// — and feed the unified fail-closed rule in the outer queue
++  /// handler (`safeMissRate > kSafeModeMaxMissRate` → reject).
++  ///
++  /// The 3-minute timeout matches [_convertVideo]; a hung native pass
++  /// would otherwise wedge the conversion queue forever.
++  Future<_SafeModeV2VideoOutcome> _applySafeModeV2ToVideo({
++    required ExerciseCapture exercise,
++    required String destPath,
++  }) async {
++    // Resolve the bound client's embedding slot bundle. Same
++    // back-compat preference order as the v2 photo path: multi-reference
++    // slots first, legacy single avatar embedding second, empty list
++    // when neither has bytes. Empty list = capture cannot be made
++    // safe → throw SafeModeRejection so the outer queue handler
++    // deletes the exercise row + shows the coral toast.
++    final session = exercise.sessionId == null
++        ? null
++        : await _storage.getSession(exercise.sessionId!);
++    final clientId = session?.clientId;
++    final List<Uint8List> subjectEmbeddingSlots =
++        await _resolveSubjectEmbeddings(_storage, clientId);
++
++    if (subjectEmbeddingSlots.isEmpty) {
++      try {
++        final logDir = await getApplicationDocumentsDirectory();
++        final logFile = File(p.join(logDir.path, 'conversion_error.log'));
++        await logFile.writeAsString(
++          '${DateTime.now()} [applySafeModeV2ToVideo refused: '
++          'no embedding for client=${clientId ?? "<none>"}]\n\n',
++          mode: FileMode.append,
++        );
++      } catch (_) {
++        // Sanctioned log-of-log swallow.
++      }
++      throw SafeModeRejection(
++        exercise.id,
++        0.0,
++        reason: SafeModeRejectionReason.missingFaceEmbedding,
++      );
++    }
++
++    // Resolve the cosine threshold — same chain as the photo path so
++    // the debug-tuning sheet override applies to both media types.
++    final threshold = await _resolveSafeModeV2Threshold(null);
++
++    // Subscribe to the native progress EventChannel for the duration
++    // of this conversion. The native side emits one `double` value
++    // per composited frame in [0.0, 1.0]. We forward into
++    // [_safeVideoProgressController] tagged with the exercise id so
++    // the Studio card observer can rebuild a determinate progress
++    // bar bound to the matching exercise.
++    //
++    // Cancelled in the finally below regardless of outcome — leaving
++    // the subscription alive would leak observers across captures and
++    // cross-contaminate progress between exercises.
++    StreamSubscription<dynamic>? progressSub;
++    try {
++      progressSub = _safeModeV2VideoProgressChannel
++          .receiveBroadcastStream()
++          .listen((dynamic value) {
++            // EventChannel decodes Swift Doubles to Dart num — defensive
++            // toDouble + clamp so a wire glitch can't push a negative
++            // fraction or a > 1.0 sentinel into the bar.
++            final raw = (value is num) ? value.toDouble() : 0.0;
++            final clamped = raw.isNaN ? 0.0 : raw.clamp(0.0, 1.0);
++            if (!_safeVideoProgressController.isClosed) {
++              _safeVideoProgressController.add(
++                SafeModeV2VideoProgress(
++                  exerciseId: exercise.id,
++                  fraction: clamped,
++                ),
++              );
++            }
++          });
++
++      // Invoke the native pass. Channel signature is locked in
++      // section 8 of `docs/specs/2026-05-25-safe-mode-v2-video.md`.
++      final result = await _videoChannel
++          .invokeMethod<Map>('applySafeModeV2ToVideo', <String, dynamic>{
++            'srcPath': exercise.absoluteRawFilePath,
++            'destPath': destPath,
++            'subjectEmbeddingSlots': subjectEmbeddingSlots,
++            'threshold': threshold,
++          })
++          .timeout(
++            const Duration(minutes: 3),
++            onTimeout: () {
++              throw TimeoutException(
++                'Native applySafeModeV2ToVideo exceeded 3 min — treating '
++                'as failed (exercise=${exercise.id})',
++              );
++            },
++          );
++
++      if (result == null || result['success'] != true) {
++        debugPrint(
++          'applySafeModeV2ToVideo: native side reported failure for '
++          '${exercise.id} (result=$result)',
++        );
++        return const _SafeModeV2VideoOutcome();
++      }
++
++      final missRate = (result['safeMissRate'] as num?)?.toDouble() ?? 0.0;
++      final framesProcessed = (result['framesProcessed'] as int?) ?? 0;
++      final durationMs = (result['durationMs'] as int?) ?? 0;
++      debugPrint(
++        'applySafeModeV2ToVideo complete for ${exercise.id}: '
++        'frames=$framesProcessed, '
++        'safeMissRate=${missRate.toStringAsFixed(3)}, '
++        'durationMs=$durationMs',
++      );
++
++      // Confirm the destination file actually landed before reporting
++      // a path back to the caller. Defensive — the native side claims
++      // success but a downstream disk error could still leave the
++      // file absent.
++      final destExists = await File(destPath).exists();
++      return _SafeModeV2VideoOutcome(
++        safePath: destExists ? destPath : null,
++        safeMissRate: missRate,
++      );
++    } on PlatformException catch (e, stack) {
++      debugPrint(
++        'applySafeModeV2ToVideo failed for ${exercise.id}: '
++        '${e.code} - ${e.message}',
++      );
++      try {
++        final logDir = await getApplicationDocumentsDirectory();
++        final logFile = File(p.join(logDir.path, 'conversion_error.log'));
++        await logFile.writeAsString(
++          '${DateTime.now()} [applySafeModeV2ToVideo failed]\n$e\n$stack\n\n',
++          mode: FileMode.append,
++        );
++      } catch (_) {
++        // Sanctioned log-of-log swallow.
++      }
++      return const _SafeModeV2VideoOutcome();
++    } on MissingPluginException {
++      debugPrint(
++        'applySafeModeV2ToVideo: native channel not available '
++        '(not iOS?) — Safe Mode pass skipped',
++      );
++      return const _SafeModeV2VideoOutcome();
++    } finally {
++      await progressSub?.cancel();
++    }
++  }
++
+   /// Convert a video frame-by-frame using OpenCV's VideoCapture/VideoWriter.
+   ///
+   /// Works on platforms where OpenCV has codec support (typically Android).
+   /// On iOS, H.264/265 decoding usually fails because the codec backend
+   /// wasn't compiled in -- use the native platform channel instead.
+   Future<void> _convertVideoViaOpenCV(
+-      String inputPath, String outputPath) async {
++    String inputPath,
++    String outputPath,
++  ) async {
+     final cap = cv.VideoCapture.fromFile(inputPath);
+     if (!cap.isOpened) {
+       debugPrint('VideoCapture failed to open file: $inputPath');
+@@ -1819,12 +2074,10 @@ class ConversionService extends ChangeNotifier {
+         codec = 'mp4v';
+       }
+ 
+-      final writer = cv.VideoWriter.fromFile(
+-        outputPath,
+-        codec,
+-        fps,
+-        (width, height),
+-      );
++      final writer = cv.VideoWriter.fromFile(outputPath, codec, fps, (
++        width,
++        height,
++      ));
+ 
+       if (!writer.isOpened) {
+         // Fallback to mp4v
+@@ -1870,7 +2123,9 @@ class ConversionService extends ChangeNotifier {
+   /// line drawing representation of the exercise. Full video-to-video
+   /// conversion can be added later when the codec issue is resolved.
+   Future<void> _convertVideoViaFrameExtraction(
+-      String inputPath, String outputPath) async {
++    String inputPath,
++    String outputPath,
++  ) async {
+     // Extract a frame from roughly the middle of the video.
+     // video_thumbnail's timeMs defaults to 0 (first frame); we request the
+     // midpoint for a more representative pose.
+@@ -1934,8 +2189,7 @@ class ConversionService extends ChangeNotifier {
+       }
+ 
+       if (bytes == null || bytes.isEmpty) {
+-        throw Exception(
+-            'All frame extraction methods failed for: $inputPath');
++        throw Exception('All frame extraction methods failed for: $inputPath');
+       }
+ 
+       await File(tempFramePath).writeAsBytes(bytes);
+@@ -1946,13 +2200,17 @@ class ConversionService extends ChangeNotifier {
+       final img = cv.imread(tempFramePath, flags: cv.IMREAD_COLOR);
+       if (img.isEmpty) {
+         throw Exception(
+-            'OpenCV could not read extracted frame: $tempFramePath');
++          'OpenCV could not read extracted frame: $tempFramePath',
++        );
+       }
+ 
+       try {
+         final result = _frameToLineDrawing(img);
+-        cv.imwrite(outputPath, result,
+-            params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]));
++        cv.imwrite(
++          outputPath,
++          result,
++          params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]),
++        );
+         result.dispose();
+       } finally {
+         img.dispose();
+@@ -1992,8 +2250,11 @@ class ConversionService extends ChangeNotifier {
+ 
+     // Step 2: Pencil sketch via divide
+     // Create a white mat (255) for inversion: inv = 255 - gray
+-    final white = cv.Mat.ones(gray.rows, gray.cols, cv.MatType.CV_8UC1)
+-        .multiplyU8(255);
++    final white = cv.Mat.ones(
++      gray.rows,
++      gray.cols,
++      cv.MatType.CV_8UC1,
++    ).multiplyU8(255);
+     final inv = cv.subtract(white, gray);
+ 
+     // Blur the inverted image
+@@ -2032,8 +2293,11 @@ class ConversionService extends ChangeNotifier {
+     // Which is: alpha = scale, beta = -contrastLow * scale
+     final scale = 255.0 / (255 - contrastLow).clamp(1, 255);
+     final beta = -contrastLow.toDouble() * scale;
+-    final boosted = combined.convertTo(cv.MatType.CV_8UC1,
+-        alpha: scale, beta: beta);
++    final boosted = combined.convertTo(
++      cv.MatType.CV_8UC1,
++      alpha: scale,
++      beta: beta,
++    );
+ 
+     // Step 6: Convert to BGR for output
+     final result = cv.cvtColor(boosted, cv.COLOR_GRAY2BGR);
+@@ -2071,7 +2335,9 @@ class ConversionService extends ChangeNotifier {
+       final rawPath = done.absoluteRawFilePath;
+       if (rawPath.isEmpty) return;
+       if (!await File(rawPath).exists()) {
+-        debugPrint('Archive skipped — raw file missing for ${done.id}: $rawPath');
++        debugPrint(
++          'Archive skipped — raw file missing for ${done.id}: $rawPath',
++        );
+         return;
+       }
+ 
+@@ -2080,16 +2346,15 @@ class ConversionService extends ChangeNotifier {
+       await Directory(archiveDir).create(recursive: true);
+       final archivePath = p.join(archiveDir, '${done.id}.mp4');
+ 
+-      final result = await _videoChannel.invokeMethod<Map>(
+-        'compressVideo',
+-        {
+-          'inputPath': rawPath,
+-          'outputPath': archivePath,
+-        },
+-      );
++      final result = await _videoChannel.invokeMethod<Map>('compressVideo', {
++        'inputPath': rawPath,
++        'outputPath': archivePath,
++      });
+ 
+       if (result == null || result['success'] != true) {
+-        debugPrint('Archive compression returned unexpected result for ${done.id}: $result');
++        debugPrint(
++          'Archive compression returned unexpected result for ${done.id}: $result',
++        );
+         return;
+       }
+ 
+@@ -2105,8 +2370,9 @@ class ConversionService extends ChangeNotifier {
+         _updateController.add(updated);
+       }
+       debugPrint(
+-          'Archived raw video for ${done.id}: $archivePath '
+-          '(${result["sizeBytes"]} bytes)');
++        'Archived raw video for ${done.id}: $archivePath '
++        '(${result["sizeBytes"]} bytes)',
++      );
+     } catch (e, stack) {
+       debugPrint('Raw archive failed for ${done.id}: $e');
+       try {
+@@ -2174,7 +2440,9 @@ class ConversionService extends ChangeNotifier {
+     StackTrace? stack,
+     String contextKind = 'post_conversion',
+   }) async {
+-    debugPrint('Variant thumbnail failed [$variant/$contextKind] for $exerciseId: $error');
++    debugPrint(
++      'Variant thumbnail failed [$variant/$contextKind] for $exerciseId: $error',
++    );
+     try {
+       final logDir = await getApplicationDocumentsDirectory();
+       final logFile = File(p.join(logDir.path, 'conversion_error.log'));
+@@ -2217,7 +2485,9 @@ class ConversionService extends ChangeNotifier {
+     String? variant,
+     String? detail,
+   }) async {
+-    debugPrint('Backfill [$event] $variant for $exerciseId${detail == null ? '' : ' — $detail'}');
++    debugPrint(
++      'Backfill [$event] $variant for $exerciseId${detail == null ? '' : ' — $detail'}',
++    );
+     try {
+       final logDir = await getApplicationDocumentsDirectory();
+       final logFile = File(p.join(logDir.path, 'conversion_error.log'));
+@@ -2320,14 +2590,17 @@ class ConversionService extends ChangeNotifier {
+             );
+             continue;
+           }
+-          await compute(_extractPhotoThumbnailVariants, _PhotoThumbArgs(
+-            rawPath: rawAbs,
+-            convertedPath: exercise.absoluteConvertedFilePath,
+-            bwOutPath: bwPath,
+-            colorOutPath: colorPath,
+-            lineOutPath: linePath,
+-            thumbBwOutPath: thumbBwPath,
+-          ));
++          await compute(
++            _extractPhotoThumbnailVariants,
++            _PhotoThumbArgs(
++              rawPath: rawAbs,
++              convertedPath: exercise.absoluteConvertedFilePath,
++              bwOutPath: bwPath,
++              colorOutPath: colorPath,
++              lineOutPath: linePath,
++              thumbBwOutPath: thumbBwPath,
++            ),
++          );
+           // Re-stamp thumbnailPath if it isn't pointing at the bw
+           // variant already (legacy rows may still have
+           // thumbnailPath = rawFilePath). Also flip thumbnailsDirty
+@@ -2394,12 +2667,13 @@ class ConversionService extends ChangeNotifier {
+         try {
+           final bwResp = await _thumbChannel
+               .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-            'inputPath': sourcePath,
+-            'outputPath': bwPath,
+-            'timeMs': offset,
+-            'autoPick': useAutoPick,
+-            'grayscale': true,
+-          }).timeout(const Duration(seconds: 30));
++                'inputPath': sourcePath,
++                'outputPath': bwPath,
++                'timeMs': offset,
++                'autoPick': useAutoPick,
++                'grayscale': true,
++              })
++              .timeout(const Duration(seconds: 30));
+           final pickedMs = (bwResp?['timeMs'] as int?) ?? offset;
+           updated = (updated ?? exercise).copyWith(
+             thumbnailPath: PathResolver.toRelative(bwPath),
+@@ -2435,12 +2709,13 @@ class ConversionService extends ChangeNotifier {
+         try {
+           await _thumbChannel
+               .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-            'inputPath': sourcePath,
+-            'outputPath': colorPath,
+-            'timeMs': hero,
+-            'autoPick': false,
+-            'grayscale': false,
+-          }).timeout(const Duration(seconds: 30));
++                'inputPath': sourcePath,
++                'outputPath': colorPath,
++                'timeMs': hero,
++                'autoPick': false,
++                'grayscale': false,
++              })
++              .timeout(const Duration(seconds: 30));
+           await _logBackfillEvent(
+             exerciseId: exercise.id,
+             event: 'success',
+@@ -2464,15 +2739,18 @@ class ConversionService extends ChangeNotifier {
+           variant: 'line',
+         );
+         try {
+-          final convertedPath = PathResolver.resolve(exercise.convertedFilePath!);
++          final convertedPath = PathResolver.resolve(
++            exercise.convertedFilePath!,
++          );
+           await _thumbChannel
+               .invokeMethod<Map<dynamic, dynamic>>('extractFrame', {
+-            'inputPath': convertedPath,
+-            'outputPath': linePath,
+-            'timeMs': hero,
+-            'autoPick': false,
+-            'grayscale': false,
+-          }).timeout(const Duration(seconds: 30));
++                'inputPath': convertedPath,
++                'outputPath': linePath,
++                'timeMs': hero,
++                'autoPick': false,
++                'grayscale': false,
++              })
++              .timeout(const Duration(seconds: 30));
+           await _logBackfillEvent(
+             exerciseId: exercise.id,
+             event: 'success',
+@@ -2577,8 +2855,10 @@ class ConversionService extends ChangeNotifier {
+         : await _storage.getSession(ex.sessionId!);
+     final clientId = session?.clientId;
+     if (clientId == null || clientId.isEmpty) return false;
+-    final List<Uint8List> embeddings =
+-        await _resolveSubjectEmbeddings(_storage, clientId);
++    final List<Uint8List> embeddings = await _resolveSubjectEmbeddings(
++      _storage,
++      clientId,
++    );
+     if (embeddings.isEmpty) return false;
+ 
+     // Step 3: invoke the native pass.
+@@ -2646,6 +2926,38 @@ class ConversionService extends ChangeNotifier {
+   // that holds a reference triggers disposal.
+ }
+ 
++/// Per-exercise Safe Mode v2 video conversion progress event
++/// (2026-05-25). Emitted on [ConversionService.onSafeModeV2VideoProgress]
++/// for each frame composited by the native `SafeModeV2VideoProcessor`.
++///
++/// `fraction` is a value in [0.0, 1.0] sourced from
++/// `frameIdx / totalFrameCount` on the native side. Listeners (the
++/// Studio exercise card via [CaptureThumbnail]) render a determinate
++/// coral progress bar bound to the latest value for the matching
++/// `exerciseId`.
++///
++/// Photos and non-Safe-Mode video conversions never emit on this
++/// stream — the legacy indeterminate spinner stays for those paths.
++class SafeModeV2VideoProgress {
++  /// The exercise whose Safe Mode v2 video pass is in flight.
++  final String exerciseId;
++
++  /// Fraction of frames composited so far, in [0.0, 1.0]. The native
++  /// side emits one final value of 1.0 at end-of-pass so the bar
++  /// fills cleanly before the conversion-done update arrives and the
++  /// card swaps to the finished thumbnail.
++  final double fraction;
++
++  const SafeModeV2VideoProgress({
++    required this.exerciseId,
++    required this.fraction,
++  });
++
++  @override
++  String toString() =>
++      'SafeModeV2VideoProgress($exerciseId, ${(fraction * 100).toStringAsFixed(1)}%)';
++}
++
+ /// Result of a single [ConversionService._convert] call. Carries the
+ /// primary line-drawing path plus the optional segmented-color raw
+ /// variant and mask sidecar (populated only when the native dual-output
+@@ -2672,26 +2984,42 @@ class _ConvertResult {
+ 
+ /// Result of the native-side `convertVideo` platform channel call.
+ /// Plain value object — carries the optional sidecar paths the caller
+-/// needs to thread back onto [ExerciseCapture]. The `safePath` is the
+-/// Safe Mode raw archive (bystander-blurred), present only when the
+-/// native pipeline was given a `safeOutputPath` AND the compositing
+-/// pass produced a non-empty file. Failure of the safe pass never
+-/// blocks the line drawing.
++/// needs to thread back onto [ExerciseCapture].
++///
++/// Safe Mode v2 video removal note (2026-05-25): the v1
++/// `safePath` / `safeMissRate` fields were dropped here when the v1
++/// largest-bbox pipeline was removed from `convertVideo`. The Safe
++/// Mode v2 pass runs through the separate `applySafeModeV2ToVideo`
++/// platform method and returns its outcome via
++/// [_SafeModeV2VideoOutcome] / `_ConvertResult` instead.
+ class _NativeVideoResult {
+   final String? segmentedPath;
+   final String? maskPath;
++
++  const _NativeVideoResult({this.segmentedPath, this.maskPath});
++}
++
++/// Result of a single [ConversionService._applySafeModeV2ToVideo]
++/// invocation. Returned to [ConversionService._convert]'s video
++/// branch which threads `safePath` + `safeMissRate` onto the broader
++/// [_ConvertResult] for fail-closed evaluation downstream.
++class _SafeModeV2VideoOutcome {
++  /// Absolute path to the safe variant mp4 written by the native
++  /// pipeline. Null when the native call failed before producing a
++  /// file, or when no embedding was available and conversion threw
++  /// [SafeModeRejection] (handled upstream).
+   final String? safePath;
+-  // Vision miss-rate the native `SafeModeProcessor` accumulated over
+-  // the conversion run. 0.0 when no Safe Mode pass ran (no
+-  // `safeOutputPath` passed in); otherwise [0, 1].
++
++  /// Vision miss-rate accumulated over the video — fraction of frames
++  /// where the native pipeline detected zero humans. The unified
++  /// fail-closed rule (per
++  /// `docs/specs/2026-05-25-safe-mode-accept-zero-detection.md` and
++  /// section 6b of the v2 video spec) accepts 0%–5% as a normal
++  /// capture, accepts exactly 100% as no-PII, and rejects the
++  /// in-between band.
+   final double safeMissRate;
+ 
+-  const _NativeVideoResult({
+-    this.segmentedPath,
+-    this.maskPath,
+-    this.safePath,
+-    this.safeMissRate = 0.0,
+-  });
++  const _SafeModeV2VideoOutcome({this.safePath, this.safeMissRate = 0.0});
+ }
+ 
+ /// Arguments for the photo-convert isolate entry. Must be a const-constructible
+@@ -2733,11 +3061,17 @@ void _convertPhotoIsolate(_PhotoConvertArgs args) {
+ 
+     final ext = p.extension(args.outputPath).toLowerCase();
+     if (ext == '.jpg' || ext == '.jpeg') {
+-      cv.imwrite(args.outputPath, result,
+-          params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]));
++      cv.imwrite(
++        args.outputPath,
++        result,
++        params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]),
++      );
+     } else if (ext == '.png') {
+-      cv.imwrite(args.outputPath, result,
+-          params: cv.VecI32.fromList([cv.IMWRITE_PNG_COMPRESSION, 3]));
++      cv.imwrite(
++        args.outputPath,
++        result,
++        params: cv.VecI32.fromList([cv.IMWRITE_PNG_COMPRESSION, 3]),
++      );
+     } else {
+       cv.imwrite(args.outputPath, result);
+     }
+@@ -2761,8 +3095,11 @@ cv.Mat _frameToLineDrawingSync(
+   final gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY);
+ 
+   // Step 2: Pencil sketch via divide
+-  final white = cv.Mat.ones(gray.rows, gray.cols, cv.MatType.CV_8UC1)
+-      .multiplyU8(255);
++  final white = cv.Mat.ones(
++    gray.rows,
++    gray.cols,
++    cv.MatType.CV_8UC1,
++  ).multiplyU8(255);
+   final inv = cv.subtract(white, gray);
+   final blur = cv.gaussianBlur(inv, (blurKernel, blurKernel), 0);
+   final invBlur = cv.subtract(white, blur);
+@@ -2788,8 +3125,11 @@ cv.Mat _frameToLineDrawingSync(
+   // Step 5: Contrast boost
+   final scale = 255.0 / (255 - contrastLow).clamp(1, 255);
+   final beta = -contrastLow.toDouble() * scale;
+-  final boosted = combined.convertTo(cv.MatType.CV_8UC1,
+-      alpha: scale, beta: beta);
++  final boosted = combined.convertTo(
++    cv.MatType.CV_8UC1,
++    alpha: scale,
++    beta: beta,
++  );
+ 
+   // Step 6: Convert to BGR for output
+   final result = cv.cvtColor(boosted, cv.COLOR_GRAY2BGR);
+@@ -2891,16 +3231,22 @@ void _extractPhotoThumbnailVariants(_PhotoThumbArgs args) {
+     final resizedColor = _resizeForThumbnail(rawColor, targetLongEdge);
+ 
+     // _thumb_color.jpg — raw colour, JPEG quality 95.
+-    cv.imwrite(args.colorOutPath, resizedColor,
+-        params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]));
++    cv.imwrite(
++      args.colorOutPath,
++      resizedColor,
++      params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]),
++    );
+ 
+     // _thumb.jpg — B&W greyscale via single-channel cvtColor (NOT
+     // CSS-filter-style 0.299/0.587/0.114 luminance weighting via a 3x3
+     // matrix — OpenCV's BGR2GRAY uses ITU-R BT.601 weights which is
+     // visually equivalent and avoids the extra matrix-multiply pass).
+     final gray = cv.cvtColor(resizedColor, cv.COLOR_BGR2GRAY);
+-    cv.imwrite(args.bwOutPath, gray,
+-        params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]));
++    cv.imwrite(
++      args.bwOutPath,
++      gray,
++      params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]),
++    );
+ 
+     // _thumb_bw.jpg — same greyscale but with contrast 1.05 applied to
+     // match the CSS `filter: grayscale(1) contrast(1.05)` baseline the
+@@ -2917,8 +3263,11 @@ void _extractPhotoThumbnailVariants(_PhotoThumbArgs args) {
+     // current bytes; `_thumb_bw.jpg` is purely a presentation artifact
+     // for the web player + scheme bridge.
+     final thumbBw = cv.convertScaleAbs(gray, alpha: 1.05, beta: -6.375);
+-    cv.imwrite(args.thumbBwOutPath, thumbBw,
+-        params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 92]));
++    cv.imwrite(
++      args.thumbBwOutPath,
++      thumbBw,
++      params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 92]),
++    );
+     thumbBw.dispose();
+     gray.dispose();
+ 
+@@ -2935,8 +3284,11 @@ void _extractPhotoThumbnailVariants(_PhotoThumbArgs args) {
+       final lineSource = cv.imread(convertedPath, flags: cv.IMREAD_COLOR);
+       if (!lineSource.isEmpty) {
+         final resizedLine = _resizeForThumbnail(lineSource, targetLongEdge);
+-        cv.imwrite(args.lineOutPath, resizedLine,
+-            params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]));
++        cv.imwrite(
++          args.lineOutPath,
++          resizedLine,
++          params: cv.VecI32.fromList([cv.IMWRITE_JPEG_QUALITY, 95]),
++        );
+         resizedLine.dispose();
+       }
+       lineSource.dispose();
+diff --git a/app/lib/widgets/capture_thumbnail.dart b/app/lib/widgets/capture_thumbnail.dart
+index 080c9ad..a5916b5 100644
+--- a/app/lib/widgets/capture_thumbnail.dart
++++ b/app/lib/widgets/capture_thumbnail.dart
+@@ -1,7 +1,9 @@
++import 'dart:async';
+ import 'dart:io';
+ import 'package:flutter/material.dart';
+ import '../models/exercise_capture.dart';
+ import '../models/treatment.dart';
++import '../services/conversion_service.dart';
+ import '../services/exercise_hero_resolver.dart';
+ import '../theme.dart';
+ import '../utils/hero_crop_alignment.dart';
+@@ -142,8 +144,11 @@ class CaptureThumbnail extends StatelessWidget {
+           errorBuilder: (context, error, stackTrace) => Container(
+             color: AppColors.surfaceRaised,
+             child: const Center(
+-              child: Icon(Icons.play_circle_outline,
+-                  color: Colors.white54, size: 28),
++              child: Icon(
++                Icons.play_circle_outline,
++                color: Colors.white54,
++                size: 28,
++              ),
+             ),
+           ),
+         );
+@@ -156,8 +161,11 @@ class CaptureThumbnail extends StatelessWidget {
+             thumb,
+             if (showChrome)
+               Center(
+-                child: Icon(Icons.play_circle_outline,
+-                    color: Colors.white70, size: size * 0.4),
++                child: Icon(
++                  Icons.play_circle_outline,
++                  color: Colors.white70,
++                  size: size * 0.4,
++                ),
+               ),
+           ],
+         );
+@@ -165,7 +173,11 @@ class CaptureThumbnail extends StatelessWidget {
+       return Container(
+         color: AppColors.surfaceRaised,
+         child: const Center(
+-          child: Icon(Icons.play_circle_outline, color: Colors.white54, size: 28),
++          child: Icon(
++            Icons.play_circle_outline,
++            color: Colors.white54,
++            size: 28,
++          ),
+         ),
+       );
+     }
+@@ -181,7 +193,11 @@ class CaptureThumbnail extends StatelessWidget {
+       errorBuilder: (context, error, stackTrace) => Container(
+         color: AppColors.surfaceRaised,
+         child: const Center(
+-          child: Icon(Icons.broken_image_outlined, color: AppColors.grey500, size: 24),
++          child: Icon(
++            Icons.broken_image_outlined,
++            color: AppColors.grey500,
++            size: 24,
++          ),
+         ),
+       ),
+     );
+@@ -192,13 +208,34 @@ class CaptureThumbnail extends StatelessWidget {
+   }
+ 
+   /// Conversion status overlay:
+-  /// - Pending/converting: subtle circular progress indicator
+-  /// - Done: small checkmark badge
+-  /// - Failed: warning icon
++  /// - Pending/converting (Safe Mode v2 video): determinate coral
++  ///   progress bar at the bottom edge of the thumbnail, driven by
++  ///   [ConversionService.onSafeModeV2VideoProgress] for the
++  ///   matching exercise id. Per the Safe Mode v2 video spec
++  ///   (`docs/specs/2026-05-25-safe-mode-v2-video.md` section 6f),
++  ///   the worst-case wait under the 2x real-time ceiling is ~60s
++  ///   for a 30s capture — long enough that an indeterminate
++  ///   spinner would feel broken. Coral matches the brand accent
++  ///   (`AppColors.primary` / `#FF6B35`).
++  /// - Pending/converting (everything else): legacy translucent
++  ///   indeterminate spinner.
++  /// - Done: small checkmark badge.
++  /// - Failed: warning icon.
+   Widget _buildConversionOverlay() {
+     switch (exercise.conversionStatus) {
+       case ConversionStatus.pending:
+       case ConversionStatus.converting:
++        // Safe Mode v2 video conversion: render a determinate coral
++        // progress bar bound to the per-exercise stream. Everything
++        // else keeps the legacy indeterminate spinner.
++        final isSafeVideo =
++            exercise.mediaType == MediaType.video && exercise.safeModeActive;
++        if (isSafeVideo) {
++          return _SafeModeV2VideoProgressOverlay(
++            exerciseId: exercise.id,
++            barHeight: (size * 0.06).clamp(3.0, 6.0),
++          );
++        }
+         return Container(
+           color: Colors.black26,
+           child: Center(
+@@ -237,7 +274,11 @@ class CaptureThumbnail extends StatelessWidget {
+               color: Colors.red,
+               shape: BoxShape.circle,
+             ),
+-            child: Icon(Icons.warning_amber, size: size * 0.18, color: Colors.white),
++            child: Icon(
++              Icons.warning_amber,
++              size: size * 0.18,
++              color: Colors.white,
++            ),
+           ),
+         );
+     }
+@@ -275,3 +316,95 @@ class CaptureThumbnail extends StatelessWidget {
+   }
+ }
+ 
++/// Determinate coral progress bar for an in-flight Safe Mode v2
++/// video conversion (2026-05-25).
++///
++/// Subscribes to [ConversionService.onSafeModeV2VideoProgress] and
++/// filters for the matching [exerciseId]. The bar sits at the bottom
++/// edge of the thumbnail under a dim translucent veil so the heroframe
++/// underneath stays legible while the safe variant is being composited.
++///
++/// Coral matches the brand accent
++/// (`AppColors.primary` / `#FF6B35`) per the spec's section 6f
++/// styling guidance.
++///
++/// Falls back to a 0% bar before the first progress event arrives so
++/// the surface never goes blank for the brief window between the
++/// `converting` status flip and the first frame composited.
++class _SafeModeV2VideoProgressOverlay extends StatefulWidget {
++  /// Id of the exercise whose Safe Mode v2 video pass is in flight.
++  /// Used to filter events on
++  /// [ConversionService.onSafeModeV2VideoProgress] so a parallel
++  /// capture's progress doesn't bleed into this card.
++  final String exerciseId;
++
++  /// Pixel height of the coral progress bar at the bottom of the
++  /// thumbnail. Sized as a fraction of the overall thumbnail size by
++  /// the parent, then clamped to a sensible 3–6 px range so it stays
++  /// visible at the smallest peek size and doesn't dominate the
++  /// larger Studio card.
++  final double barHeight;
++
++  const _SafeModeV2VideoProgressOverlay({
++    required this.exerciseId,
++    required this.barHeight,
++  });
++
++  @override
++  State<_SafeModeV2VideoProgressOverlay> createState() =>
++      _SafeModeV2VideoProgressOverlayState();
++}
++
++class _SafeModeV2VideoProgressOverlayState
++    extends State<_SafeModeV2VideoProgressOverlay> {
++  StreamSubscription<SafeModeV2VideoProgress>? _sub;
++  double _fraction = 0.0;
++
++  @override
++  void initState() {
++    super.initState();
++    _sub = ConversionService.instance.onSafeModeV2VideoProgress.listen((event) {
++      if (!mounted) return;
++      if (event.exerciseId != widget.exerciseId) return;
++      setState(() => _fraction = event.fraction);
++    });
++  }
++
++  @override
++  void dispose() {
++    _sub?.cancel();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return Stack(
++      fit: StackFit.expand,
++      children: [
++        // Dim veil sits over the thumbnail so the bar reads cleanly
++        // against any background. Matches the spinner's translucency
++        // so the visual weight of "converting" is unchanged.
++        Container(color: Colors.black26),
++        Align(
++          alignment: Alignment.bottomCenter,
++          child: SizedBox(
++            height: widget.barHeight,
++            child: ClipRRect(
++              borderRadius: const BorderRadius.only(
++                bottomLeft: Radius.circular(8),
++                bottomRight: Radius.circular(8),
++              ),
++              child: LinearProgressIndicator(
++                value: _fraction.clamp(0.0, 1.0),
++                backgroundColor: Colors.white24,
++                valueColor: const AlwaysStoppedAnimation<Color>(
++                  AppColors.primary,
++                ),
++              ),
++            ),
++          ),
++        ),
++      ],
++    );
++  }
++}
+diff --git a/docs/test-scripts/index.html b/docs/test-scripts/index.html
+index c4fdfa9..2e64421 100644
+--- a/docs/test-scripts/index.html
++++ b/docs/test-scripts/index.html
+@@ -176,6 +176,9 @@
+ 
+     <h2>Order · test these now</h2>
+     <ul class="wave-list">
++      <li>
++        <a href="2026-05-25-safe-mode-v2-video.md">2026-05-25 &mdash; Safe Mode v2 video &mdash; face-recognition discriminator + determinate coral progress bar (QA-blocked on native companion PR)</a>
++      </li>
+       <li>
+         <a href="2026-05-25-sw-network-first-fix.md">2026-05-25 &mdash; Service worker network-first + live-page bypass + auto-claim + auto-reload (retires the manual SW comment-bump rule)</a>
+       </li>

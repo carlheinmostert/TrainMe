@@ -1,0 +1,1001 @@
+diff --git a/app/lib/models/exercise_capture.dart b/app/lib/models/exercise_capture.dart
+index 8e5a738..99d6b7b 100644
+--- a/app/lib/models/exercise_capture.dart
++++ b/app/lib/models/exercise_capture.dart
+@@ -43,11 +43,43 @@ class ExerciseCapture {
+   /// for safety — trainers must explicitly opt in per exercise.
+   final bool includeAudio;
+ 
+-  /// Manual duration override in seconds. When set, [effectiveDurationSeconds]
+-  /// returns this value instead of the calculated [estimatedDurationSeconds].
+-  /// Nullable — null means "use the auto-calculated value".
++  /// Legacy TOTAL-duration override in seconds (`perRep × reps`).
++  ///
++  /// Milestone Q retires this in favour of the per-rep [repDurationSeconds]
++  /// field. On read, if this is non-null and [repDurationSeconds] is null,
++  /// callers derive the per-rep value as `customDurationSeconds / reps`.
++  /// On the next save, writers persist the derived value via
++  /// [repDurationSeconds] and clear this column via
++  /// `copyWith(clearCustomDuration: true)`.
++  ///
++  /// [effectiveDurationSeconds] still prefers this override when set so
++  /// legacy rows render with their stored total until they're next touched.
+   final int? customDurationSeconds;
+ 
++  /// Per-rep duration in seconds (Milestone Q).
++  ///
++  /// * null → auto. Videos use `videoDurationMs / 1000`; photos fall back
++  ///   to [AppConfig.secondsPerRep] (3s).
++  /// * non-null → practitioner's explicit per-rep value. Photos only ever
++  ///   land here via the Custom pill on the Studio card; videos can
++  ///   toggle between auto (null) and custom (non-null).
++  ///
++  /// Replaces the old [customDurationSeconds] (TOTAL) representation.
++  /// [estimatedDurationSeconds] consults this field directly; no
++  /// multiplication-by-reps fan-out is needed at the call sites.
++  final int? repDurationSeconds;
++
++  /// Inter-set rest override in seconds (Milestone Q).
++  ///
++  /// * null → use [AppConfig.restBetweenSets] (30s).
++  /// * 0 → explicit "no rest between sets".
++  /// * positive int → practitioner's chosen rest length.
++  ///
++  /// Consumed by [estimatedDurationSeconds] between each set. Circuits
++  /// intentionally ignore this field — inter-round rest uses
++  /// [AppConfig.restBetweenCircuitRounds] instead.
++  final int? setRestSeconds;
++
+   /// Per-exercise prep-countdown override in seconds.
+   ///
+   /// When set, the plan-preview + web player use this value for the
+@@ -141,6 +173,8 @@ class ExerciseCapture {
+     this.circuitId,
+     this.includeAudio = false,
+     this.customDurationSeconds,
++    this.repDurationSeconds,
++    this.setRestSeconds,
+     this.prepSeconds,
+     this.videoDurationMs,
+     this.archiveFilePath,
+@@ -212,6 +246,8 @@ class ExerciseCapture {
+       circuitId: map['circuit_id'] as String?,
+       includeAudio: (map['include_audio'] as int?) == 1,
+       customDurationSeconds: map['custom_duration'] as int?,
++      repDurationSeconds: map['rep_duration_seconds'] as int?,
++      setRestSeconds: map['set_rest_seconds'] as int?,
+       prepSeconds: map['prep_seconds'] as int?,
+       videoDurationMs: map['video_duration_ms'] as int?,
+       archiveFilePath: map['archive_file_path'] as String?,
+@@ -246,6 +282,8 @@ class ExerciseCapture {
+       'circuit_id': circuitId,
+       'include_audio': includeAudio ? 1 : 0,
+       'custom_duration': customDurationSeconds,
++      'rep_duration_seconds': repDurationSeconds,
++      'set_rest_seconds': setRestSeconds,
+       'prep_seconds': prepSeconds,
+       'video_duration_ms': videoDurationMs,
+       'archive_file_path': archiveFilePath,
+@@ -279,6 +317,10 @@ class ExerciseCapture {
+     bool? includeAudio,
+     int? customDurationSeconds,
+     bool clearCustomDuration = false,
++    int? repDurationSeconds,
++    bool clearRepDurationSeconds = false,
++    int? setRestSeconds,
++    bool clearSetRestSeconds = false,
+     int? prepSeconds,
+     bool clearPrepSeconds = false,
+     int? videoDurationMs,
+@@ -318,6 +360,12 @@ class ExerciseCapture {
+       customDurationSeconds: clearCustomDuration
+           ? null
+           : (customDurationSeconds ?? this.customDurationSeconds),
++      repDurationSeconds: clearRepDurationSeconds
++          ? null
++          : (repDurationSeconds ?? this.repDurationSeconds),
++      setRestSeconds: clearSetRestSeconds
++          ? null
++          : (setRestSeconds ?? this.setRestSeconds),
+       prepSeconds:
+           clearPrepSeconds ? null : (prepSeconds ?? this.prepSeconds),
+       videoDurationMs: clearVideoDurationMs
+@@ -341,24 +389,38 @@ class ExerciseCapture {
+     );
+   }
+ 
++  /// Per-rep duration in seconds. Honours the practitioner's explicit
++  /// [repDurationSeconds] override first; falls back to video length for
++  /// videos; then the config-level [AppConfig.secondsPerRep] (3s) for
++  /// photos. Does NOT consult the legacy TOTAL-style
++  /// [customDurationSeconds] — that's handled at the
++  /// [effectiveDurationSeconds] call site so a re-save cleanly decommissions
++  /// it (see the lazy-migration note on [customDurationSeconds]).
++  int get _perRepSeconds {
++    if (repDurationSeconds != null) return repDurationSeconds!;
++    if (mediaType == MediaType.video &&
++        videoDurationMs != null &&
++        videoDurationMs! > 0) {
++      return (videoDurationMs! / 1000).round();
++    }
++    return AppConfig.secondsPerRep;
++  }
++
+   /// Estimated duration in seconds for this exercise (all sets).
+   /// Rest periods simply return their holdSeconds.
+   ///
+-  /// For video exercises, "one rep" is the actual video duration (the video
+-  /// IS the demonstration of one iteration). For photos, it falls back to
+-  /// the config-level [AppConfig.secondsPerRep] constant.
++  /// Per-rep seconds source of truth is [_perRepSeconds]; inter-set rest
++  /// honours [setRestSeconds] when set and falls back to
++  /// [AppConfig.restBetweenSets] (30s) otherwise.
+   int get estimatedDurationSeconds {
+     if (isRest) return holdSeconds ?? AppConfig.defaultRestDuration;
+-    final perRep = (mediaType == MediaType.video &&
+-            videoDurationMs != null &&
+-            videoDurationMs! > 0)
+-        ? (videoDurationMs! / 1000).round()
+-        : AppConfig.secondsPerRep;
++    final perRep = _perRepSeconds;
+     final repsTime = (reps ?? 10) * perRep;
+     final holdTime = holdSeconds ?? 0;
+     final perSetTime = repsTime + holdTime;
+     final totalSets = sets ?? 3;
+-    final restTime = (totalSets > 1) ? (totalSets - 1) * AppConfig.restBetweenSets : 0;
++    final setRest = setRestSeconds ?? AppConfig.restBetweenSets;
++    final restTime = (totalSets > 1) ? (totalSets - 1) * setRest : 0;
+     return (perSetTime * totalSets) + restTime;
+   }
+ 
+diff --git a/app/lib/models/session.dart b/app/lib/models/session.dart
+index ca8efe1..9987ff3 100644
+--- a/app/lib/models/session.dart
++++ b/app/lib/models/session.dart
+@@ -323,12 +323,24 @@ class Session {
+             // Rest periods inside circuits: count their duration once per round.
+             oneRoundSeconds += ex.holdSeconds ?? AppConfig.defaultRestDuration;
+           } else if (ex.customDurationSeconds != null) {
+-            // Custom override set — use it directly for the per-round contribution.
++            // Legacy TOTAL override (pre-Milestone Q). Use it directly as
++            // the per-round contribution until the exercise is next saved
++            // — at which point the Studio card migrates it to a per-rep
++            // value via repDurationSeconds and clears this column.
+             oneRoundSeconds += ex.customDurationSeconds!;
+           } else {
+             // For circuit exercises, compute per-exercise time for ONE pass
+-            // (reps + hold only, no sets — cycles replace sets).
+-            final repsTime = (ex.reps ?? 10) * AppConfig.secondsPerRep;
++            // (reps + hold only, no sets — cycles replace sets). Per-rep
++            // seconds honours Milestone Q's repDurationSeconds override
++            // so photos and videos with an explicit per-rep value render
++            // the right duration inside circuits too.
++            final perRep = ex.repDurationSeconds ??
++                (ex.mediaType == MediaType.video &&
++                        ex.videoDurationMs != null &&
++                        ex.videoDurationMs! > 0
++                    ? (ex.videoDurationMs! / 1000).round()
++                    : AppConfig.secondsPerRep);
++            final repsTime = (ex.reps ?? 10) * perRep;
+             final holdTime = ex.holdSeconds ?? 0;
+             oneRoundSeconds += repsTime + holdTime;
+           }
+diff --git a/app/lib/services/local_storage_service.dart b/app/lib/services/local_storage_service.dart
+index 1459b17..192730e 100644
+--- a/app/lib/services/local_storage_service.dart
++++ b/app/lib/services/local_storage_service.dart
+@@ -18,7 +18,7 @@ import 'path_resolver.dart';
+ /// this database and re-queues any unconverted captures.
+ class LocalStorageService {
+   static const _dbName = 'raidme.db';
+-  static const _dbVersion = 19;
++  static const _dbVersion = 20;
+ 
+   Database? _db;
+ 
+@@ -85,6 +85,8 @@ class LocalStorageService {
+         circuit_id TEXT,
+         include_audio INTEGER NOT NULL DEFAULT 0,
+         custom_duration INTEGER,
++        rep_duration_seconds INTEGER,
++        set_rest_seconds INTEGER,
+         video_duration_ms INTEGER,
+         archive_file_path TEXT,
+         archived_at INTEGER,
+@@ -375,6 +377,34 @@ class LocalStorageService {
+         'ALTER TABLE exercises ADD COLUMN prep_seconds INTEGER',
+       );
+     }
++    if (oldVersion < 20) {
++      // Milestone Q — per-rep duration + per-exercise set-rest override.
++      //
++      // Two new nullable INTEGER columns on `exercises`:
++      //
++      //   * rep_duration_seconds — replaces the TOTAL-style custom_duration
++      //     with a per-rep value. NULL = auto (video length for videos,
++      //     3s for photos); non-null = practitioner's explicit per-rep
++      //     value from the Custom pill on the Studio card. Legacy rows
++      //     with custom_duration set migrate lazily on first save: the
++      //     card derives perRep via `custom_duration / reps`, writes
++      //     rep_duration_seconds, and clears custom_duration.
++      //
++      //   * set_rest_seconds — per-exercise override for the inter-set
++      //     rest baked into [estimatedDurationSeconds]. NULL = use
++      //     AppConfig.restBetweenSets (30s); 0 = explicit "no rest";
++      //     positive int = the slider value.
++      //
++      // Supabase has a matching migration in
++      // schema_milestone_q_set_rest.sql — publish round-trips both
++      // columns on the `exercises` table.
++      await db.execute(
++        'ALTER TABLE exercises ADD COLUMN rep_duration_seconds INTEGER',
++      );
++      await db.execute(
++        'ALTER TABLE exercises ADD COLUMN set_rest_seconds INTEGER',
++      );
++    }
+   }
+ 
+   // ---------------------------------------------------------------------------
+diff --git a/app/lib/services/upload_service.dart b/app/lib/services/upload_service.dart
+index 7348d9e..868e7a8 100644
+--- a/app/lib/services/upload_service.dart
++++ b/app/lib/services/upload_service.dart
+@@ -477,6 +477,17 @@ class UploadService {
+                 'circuit_id': e.circuitId,
+                 'include_audio': e.includeAudio,
+                 'custom_duration_seconds': e.customDurationSeconds,
++                // Per-rep duration (Milestone Q). null = auto; positive
++                // int = practitioner's explicit per-rep value. Replaces
++                // the TOTAL-style custom_duration_seconds over time; both
++                // columns coexist until every legacy row has been touched
++                // at least once on-device (the Studio card migrates on
++                // save).
++                'rep_duration_seconds': e.repDurationSeconds,
++                // Per-exercise inter-set rest (Milestone Q). null = use
++                // the 30s default; 0 = explicit "no rest"; positive int =
++                // slider value in seconds.
++                'set_rest_seconds': e.setRestSeconds,
+                 // Sticky treatment preference (Milestone O). null is
+                 // "default = line"; non-null is the practitioner's
+                 // explicit choice persisted from the Studio card tiles
+diff --git a/app/lib/widgets/studio_exercise_card.dart b/app/lib/widgets/studio_exercise_card.dart
+index 68610f0..dabd1a5 100644
+--- a/app/lib/widgets/studio_exercise_card.dart
++++ b/app/lib/widgets/studio_exercise_card.dart
+@@ -26,6 +26,13 @@ class StudioDefaults {
+   static const int holdSeconds = 0;
+   static const int restSeconds = AppConfig.defaultRestDuration;
+ 
++  /// Inter-set rest default (Milestone Q). Shown as the slider's initial
++  /// position when `exercise.setRestSeconds` is null; matches
++  /// [AppConfig.restBetweenSets] and mirrors the invisible baseline that
++  /// [ExerciseCapture.estimatedDurationSeconds] used before this field
++  /// became a first-class per-exercise setting.
++  static const int setRestSeconds = AppConfig.restBetweenSets;
++
+   /// Prep-countdown runway in seconds (Wave 3 / Milestone P). The mobile
+   /// preview + web player both default to this when `exercise.prepSeconds`
+   /// is null. Practitioners can override per exercise via the "Prep
+@@ -52,6 +59,8 @@ bool exerciseIsCustomised(ExerciseCapture exercise) {
+   if ((exercise.notes ?? '').isNotEmpty) return true;
+   if (exercise.includeAudio) return true;
+   if (exercise.customDurationSeconds != null) return true;
++  if (exercise.repDurationSeconds != null) return true;
++  if (exercise.setRestSeconds != null) return true;
+   if (exercise.prepSeconds != null) return true;
+   return false;
+ }
+@@ -102,6 +111,7 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+   late double _repsValue;
+   late double _setsValue;
+   late double _holdValue;
++  late double _setRestValue;
+   late TextEditingController _notesController;
+   bool _notesOpen = false;
+ 
+@@ -127,6 +137,13 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+     _repsValue = (ex.reps ?? StudioDefaults.reps).toDouble();
+     _setsValue = (ex.sets ?? StudioDefaults.sets).toDouble();
+     _holdValue = (ex.holdSeconds ?? StudioDefaults.holdSeconds).toDouble();
++    // Set-rest slider seeds to the saved override or the default. When
++    // null on the model, the slider sits at the 30s default but is
++    // visually flagged "default" (see _VerticalSlider's displayHint
++    // below). Sliding writes null if the chosen value equals the default
++    // and the practitioner hadn't already customised it.
++    _setRestValue =
++        (ex.setRestSeconds ?? StudioDefaults.setRestSeconds).toDouble();
+   }
+ 
+   @override
+@@ -136,27 +153,17 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+   }
+ 
+   void _pushUpdate() {
+-    // If a custom duration is set (video-length-as-1-rep), keep the
+-    // TOTAL in sync when reps changes: totalCustom = perRep × reps.
+-    // perRep is derived from the PREVIOUS reps so the edit round-trips
+-    // cleanly.
+-    final newReps = _repsValue.round();
+-    final currentCustom = widget.exercise.customDurationSeconds;
+-    int? nextCustom = currentCustom;
+-    if (currentCustom != null) {
+-      final oldReps = widget.exercise.reps ?? StudioDefaults.reps;
+-      if (oldReps > 0) {
+-        final perRep = (currentCustom / oldReps).round();
+-        nextCustom = perRep * newReps;
+-      }
+-    }
++    // repDurationSeconds is per-rep, so reps changes do NOT need to rescale
++    // anything here (that was the pre-Milestone-Q TOTAL-based model).
++    // Legacy rows with customDurationSeconds set are migrated lazily by
++    // the _RepDurationRow widget — on next touch, the total is translated
++    // to a per-rep value and the legacy column is cleared.
+     widget.onUpdate(widget.exercise.copyWith(
+-      reps: newReps,
++      reps: _repsValue.round(),
+       sets: _setsValue.round(),
+       holdSeconds: _holdValue.round(),
+       notes:
+           _notesController.text.isEmpty ? null : _notesController.text,
+-      customDurationSeconds: nextCustom,
+     ));
+   }
+ 
+@@ -179,7 +186,11 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+     final hold = _holdValue.round();
+     if (hold > 0) parts.add('${hold}s hold');
+     final dur = widget.exercise.effectiveDurationSeconds;
+-    final isCustom = widget.exercise.customDurationSeconds != null;
++    // Post-Milestone-Q: the "custom" badge fires for either the legacy
++    // TOTAL column (pre-migration rows) or the new per-rep column — both
++    // mean the practitioner has explicitly set a duration.
++    final isCustom = widget.exercise.customDurationSeconds != null ||
++        widget.exercise.repDurationSeconds != null;
+     parts.add(isCustom
+         ? '${_formatSecs(dur)} custom'
+         : '~${_formatSecs(dur)}');
+@@ -323,7 +334,6 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+         widget.exercise.archiveFilePath!.isNotEmpty;
+     final hasVideoLength =
+         isVideo && (widget.exercise.videoDurationMs ?? 0) > 0;
+-    final customOn = widget.exercise.customDurationSeconds != null;
+     return Column(
+       mainAxisSize: MainAxisSize.min,
+       crossAxisAlignment: CrossAxisAlignment.start,
+@@ -404,41 +414,40 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+             _pushUpdate();
+           },
+         ),
+-        // 6. Use video length as 1 rep — directly under the Reps slider
+-        // per design feedback. Only rendered for video exercises with a
+-        // probed duration.
+-        if (hasVideoLength)
+-          _ToggleRow(
+-            label: 'Use video length as 1 rep',
+-            value: customOn,
+-            onChanged: (on) {
+-              if (on) {
+-                final perRep =
+-                    (widget.exercise.videoDurationMs! / 1000).round();
+-                widget.onUpdate(widget.exercise.copyWith(
+-                  customDurationSeconds: perRep * _repsValue.round(),
+-                ));
+-              } else {
+-                widget.onUpdate(widget.exercise
+-                    .copyWith(clearCustomDuration: true));
+-              }
+-            },
+-          ),
+-        // 7. Inline-editable custom duration — only when the toggle is
+-        // ON. Stores TOTAL (perRep × reps); editing updates perRep and
+-        // rewrites the total.
+-        if (hasVideoLength && customOn)
+-          _CustomDurationRow(
+-            perRep: _perRepFromCustom(),
+-            reps: _repsValue.round(),
+-            onChanged: (newPerRep) {
+-              final reps = _repsValue.round();
+-              widget.onUpdate(widget.exercise.copyWith(
+-                customDurationSeconds: newPerRep * reps,
+-              ));
+-            },
+-          ),
+-        // 8. Hairline divider.
++        // 6. Rep-duration pill selector (Milestone Q). Single line, two
++        // pills for videos (Video / Custom), just Custom for photos.
++        // Replaces the pre-Q "Use video length as 1 rep" toggle + the
++        // inline-editable custom-duration row — now a single atomic
++        // control.
++        _RepDurationRow(
++          exercise: widget.exercise,
++          reps: _repsValue.round(),
++          hasVideoLength: hasVideoLength,
++          onSelectVideo: () {
++            // Video pill tapped → clear repDurationSeconds to fall back
++            // to auto (video length). Also clear any legacy TOTAL from
++            // customDurationSeconds so the lazy migration completes.
++            widget.onUpdate(
++              widget.exercise.copyWith(
++                clearRepDurationSeconds: true,
++                clearCustomDuration: true,
++              ),
++            );
++          },
++          onSetCustomPerRep: (perRep) {
++            // Custom pill tapped (or its value committed) → persist the
++            // per-rep value and clear the legacy TOTAL column. Inputs
++            // that round to 0 or less are rejected inside _RepDurationRow
++            // before they reach this callback.
++            widget.onUpdate(
++              widget.exercise.copyWith(
++                repDurationSeconds: perRep,
++                clearCustomDuration: true,
++              ),
++            );
++          },
++        ),
++        // 7. Hairline divider.
+         const SizedBox(height: 8),
+         const Divider(height: 1, color: AppColors.surfaceBorder),
+         const SizedBox(height: 12),
+@@ -471,6 +480,51 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+             _pushUpdate();
+           },
+         ),
++        // 10b. Set-rest slider (Milestone Q). Only meaningful for non-
++        // circuit exercises — circuits use inter-round rest (another
++        // constant) instead of inter-set rest. The expanded panel hides
++        // sets entirely in circuits, so we hide set-rest there too for
++        // visual parity.
++        if (!widget.isInCircuit)
++          _VerticalSlider(
++            label: 'Set Rest',
++            value: _setRestValue,
++            min: 0,
++            max: 180,
++            divisions: 36, // 5-second steps
++            display: _setRestValue.round() == 0
++                ? 'Off'
++                : '${_setRestValue.round()}s',
++            // When the slider still sits on the 30s default AND the
++            // practitioner hasn't actively customised it, nudge the
++            // display with a subtle "default" hint so they can tell
++            // whether they've touched it or not. Once a write lands (even
++            // back to 30), the field is considered customised.
++            displayHint:
++                (widget.exercise.setRestSeconds == null &&
++                        _setRestValue.round() == StudioDefaults.setRestSeconds)
++                    ? 'default'
++                    : null,
++            onChanged: (v) {
++              setState(() => _setRestValue = v);
++              // R-09: defaults obvious. Sliding to exactly the global
++              // default writes null (via clearSetRestSeconds) — the
++              // model stays clean. Any non-default value writes the
++              // integer seconds. This mirrors the brief's contract:
++              // "if value == 30 (the default), write null via
++              // clearSetRestSeconds: true; else write value."
++              final rounded = v.round();
++              if (rounded == StudioDefaults.setRestSeconds) {
++                widget.onUpdate(
++                  widget.exercise.copyWith(clearSetRestSeconds: true),
++                );
++              } else {
++                widget.onUpdate(
++                  widget.exercise.copyWith(setRestSeconds: rounded),
++                );
++              }
++            },
++          ),
+         // 10a. Prep-countdown override (Wave 3 / Milestone P).
+         //
+         // Null on the model → use the global default (5s); the field
+@@ -554,51 +608,72 @@ class _StudioExerciseCardState extends State<StudioExerciseCard> {
+     );
+   }
+ 
+-  /// Derive perRep seconds from the stored total. Used by the
+-  /// inline-editable custom-duration row.
+-  int _perRepFromCustom() {
+-    final total = widget.exercise.customDurationSeconds ?? 0;
+-    final reps = _repsValue.round();
+-    if (reps <= 0) return total;
+-    return (total / reps).round();
+-  }
+ }
+ 
+-/// Inline-editable "Custom duration [Ns] per rep" row. Tap the pill to
+-/// edit the integer seconds; commits on submit or when focus is lost.
+-/// Stores per-rep; parent multiplies by reps before persisting.
+-class _CustomDurationRow extends StatefulWidget {
+-  final int perRep;
++/// Single-line per-rep duration selector (Milestone Q). Two pills:
++///
++///   [ Video {Ns} ]  [ Custom {Ns} ]
++///
++/// Only the Custom pill is shown when [hasVideoLength] is false (photos
++/// or legacy videos with no probed duration).
++///
++/// Active pill = coral outline (1.5px), inactive pill = surfaceBorder.
++/// The Custom pill's numeric value is inline-editable: tap to enter edit
++/// mode, type to change, Done button commits (iOS number-pad has no
++/// return key so the explicit Done button is load-bearing — same pattern
++/// as `_PrepSecondsRow`). Typing also auto-selects Custom if Video was
++/// active.
++///
++/// Storage:
++///
++///   * Video active → `repDurationSeconds == null` on the model.
++///   * Custom active → `repDurationSeconds == <chosen int>`.
++///
++/// Legacy rows pre-migration carry `customDurationSeconds` (TOTAL) and
++/// no `repDurationSeconds`. The initial render derives the per-rep value
++/// via `customDurationSeconds / reps` so the pill shows the correct
++/// number. On the first commit, the parent clears `customDurationSeconds`
++/// and writes `repDurationSeconds` — the migration completes lazily.
++class _RepDurationRow extends StatefulWidget {
++  final ExerciseCapture exercise;
+   final int reps;
+-  final ValueChanged<int> onChanged;
++  final bool hasVideoLength;
++  final VoidCallback onSelectVideo;
++  final ValueChanged<int> onSetCustomPerRep;
+ 
+-  const _CustomDurationRow({
+-    required this.perRep,
++  const _RepDurationRow({
++    required this.exercise,
+     required this.reps,
+-    required this.onChanged,
++    required this.hasVideoLength,
++    required this.onSelectVideo,
++    required this.onSetCustomPerRep,
+   });
+ 
+   @override
+-  State<_CustomDurationRow> createState() => _CustomDurationRowState();
++  State<_RepDurationRow> createState() => _RepDurationRowState();
+ }
+ 
+-class _CustomDurationRowState extends State<_CustomDurationRow> {
++class _RepDurationRowState extends State<_RepDurationRow> {
+   late final TextEditingController _controller;
+   final FocusNode _focusNode = FocusNode();
+-  bool _isEditing = false;
++  bool _editing = false;
+ 
+   @override
+   void initState() {
+     super.initState();
+-    _controller = TextEditingController(text: '${widget.perRep}');
++    _controller = TextEditingController(text: _currentCustomPerRep().toString());
+     _focusNode.addListener(_onFocusChange);
+   }
+ 
+   @override
+-  void didUpdateWidget(covariant _CustomDurationRow old) {
++  void didUpdateWidget(covariant _RepDurationRow old) {
+     super.didUpdateWidget(old);
+-    if (!_isEditing && old.perRep != widget.perRep) {
+-      _controller.text = '${widget.perRep}';
++    if (!_editing &&
++        (old.exercise.repDurationSeconds != widget.exercise.repDurationSeconds ||
++            old.exercise.customDurationSeconds !=
++                widget.exercise.customDurationSeconds ||
++            old.reps != widget.reps)) {
++      _controller.text = _currentCustomPerRep().toString();
+     }
+   }
+ 
+@@ -611,14 +686,47 @@ class _CustomDurationRowState extends State<_CustomDurationRow> {
+   }
+ 
+   void _onFocusChange() {
+-    if (!_focusNode.hasFocus && _isEditing) {
++    if (!_focusNode.hasFocus && _editing) {
+       _commit();
+     }
+   }
+ 
++  /// Current per-rep value for the Custom pill. Order of precedence:
++  ///
++  ///   1. Explicit `repDurationSeconds` (new Milestone-Q model).
++  ///   2. Legacy `customDurationSeconds / reps` (pre-migration rows).
++  ///   3. Default: video-length for videos, `AppConfig.secondsPerRep`
++  ///      for photos — so the pill always shows *some* number on first
++  ///      render, giving the practitioner a meaningful starting point
++  ///      when they tap Custom.
++  int _currentCustomPerRep() {
++    final explicit = widget.exercise.repDurationSeconds;
++    if (explicit != null && explicit > 0) return explicit;
++    final legacyTotal = widget.exercise.customDurationSeconds;
++    if (legacyTotal != null && widget.reps > 0) {
++      final derived = (legacyTotal / widget.reps).round();
++      if (derived > 0) return derived;
++    }
++    if (widget.hasVideoLength) {
++      return (widget.exercise.videoDurationMs! / 1000).round();
++    }
++    return AppConfig.secondsPerRep;
++  }
++
++  /// Auto-computed per-rep value for the Video pill label. Falls back
++  /// to 1s so the label never renders as "Video 0s" for near-instant
++  /// clips.
++  int _videoPerRep() {
++    final ms = widget.exercise.videoDurationMs ?? 0;
++    if (ms <= 0) return 1;
++    final rounded = (ms / 1000).round();
++    return rounded < 1 ? 1 : rounded;
++  }
++
+   void _startEditing() {
+-    _controller.text = '${widget.perRep}';
+-    setState(() => _isEditing = true);
++    HapticFeedback.selectionClick();
++    _controller.text = _currentCustomPerRep().toString();
++    setState(() => _editing = true);
+     WidgetsBinding.instance.addPostFrameCallback((_) {
+       _focusNode.requestFocus();
+       _controller.selection = TextSelection(
+@@ -629,110 +737,207 @@ class _CustomDurationRowState extends State<_CustomDurationRow> {
+   }
+ 
+   void _commit() {
+-    final raw = _controller.text.trim();
+-    final parsed = int.tryParse(raw);
+-    if (parsed != null && parsed > 0 && parsed != widget.perRep) {
+-      widget.onChanged(parsed);
++    final text = _controller.text.trim();
++    final parsed = int.tryParse(text);
++    if (parsed != null && parsed > 0) {
++      widget.onSetCustomPerRep(parsed);
+     } else {
+-      _controller.text = '${widget.perRep}';
++      // Invalid input → reset the controller to the current value so
++      // the UI doesn't get stuck showing the rejected text.
++      _controller.text = _currentCustomPerRep().toString();
+     }
+-    setState(() => _isEditing = false);
++    setState(() => _editing = false);
+   }
+ 
++  bool get _isVideoActive =>
++      widget.hasVideoLength && widget.exercise.repDurationSeconds == null &&
++          widget.exercise.customDurationSeconds == null;
++
++  bool get _isCustomActive => !_isVideoActive;
++
+   @override
+   Widget build(BuildContext context) {
+-    const labelStyle = TextStyle(
+-      fontFamily: 'Inter',
+-      fontSize: 13,
+-      fontWeight: FontWeight.w500,
+-      color: AppColors.textOnDark,
+-    );
+-    const helperStyle = TextStyle(
+-      fontFamily: 'Inter',
+-      fontSize: 12,
+-      color: AppColors.textSecondaryOnDark,
+-    );
+     return Padding(
+-      padding: const EdgeInsets.symmetric(vertical: 4),
++      padding: const EdgeInsets.symmetric(vertical: 6),
+       child: Row(
++        crossAxisAlignment: CrossAxisAlignment.center,
+         children: [
+-          const Text('Custom duration', style: labelStyle),
+-          const SizedBox(width: 10),
+-          // Editable pill — integer seconds, tap to edit.
+-          _isEditing
+-              ? SizedBox(
+-                  width: 56,
+-                  child: TextField(
+-                    controller: _controller,
+-                    focusNode: _focusNode,
+-                    keyboardType: TextInputType.number,
+-                    inputFormatters: [
+-                      FilteringTextInputFormatter.digitsOnly,
+-                    ],
+-                    textAlign: TextAlign.center,
+-                    style: const TextStyle(
+-                      fontFamily: 'JetBrainsMono',
+-                      fontFamilyFallback: ['Menlo', 'Courier'],
+-                      fontSize: 14,
+-                      fontWeight: FontWeight.w700,
+-                      color: AppColors.textOnDark,
+-                    ),
+-                    decoration: InputDecoration(
+-                      isDense: true,
+-                      contentPadding: const EdgeInsets.symmetric(
+-                        horizontal: 8,
+-                        vertical: 6,
+-                      ),
+-                      filled: true,
+-                      fillColor: AppColors.brandTintBg,
+-                      border: OutlineInputBorder(
+-                        borderRadius: BorderRadius.circular(8),
+-                        borderSide: const BorderSide(
+-                            color: AppColors.primary, width: 1),
+-                      ),
+-                      focusedBorder: OutlineInputBorder(
+-                        borderRadius: BorderRadius.circular(8),
+-                        borderSide: const BorderSide(
+-                            color: AppColors.primary, width: 2),
+-                      ),
+-                    ),
+-                    onSubmitted: (_) => _commit(),
+-                  ),
+-                )
+-              : GestureDetector(
+-                  onTap: _startEditing,
+-                  behavior: HitTestBehavior.opaque,
+-                  child: Container(
+-                    padding: const EdgeInsets.symmetric(
+-                        horizontal: 10, vertical: 4),
+-                    decoration: BoxDecoration(
+-                      color: AppColors.brandTintBg,
+-                      borderRadius: BorderRadius.circular(8),
+-                      border: Border.all(
+-                        color: AppColors.primary.withValues(alpha: 0.45),
+-                        width: 1,
+-                      ),
+-                    ),
+-                    child: Text(
+-                      '${widget.perRep}s',
+-                      style: const TextStyle(
+-                        fontFamily: 'JetBrainsMono',
+-                        fontFamilyFallback: ['Menlo', 'Courier'],
+-                        fontSize: 14,
+-                        fontWeight: FontWeight.w700,
+-                        color: AppColors.primary,
+-                      ),
+-                    ),
+-                  ),
+-                ),
+-          const SizedBox(width: 8),
+-          const Text('per rep', style: helperStyle),
++          const Text(
++            'REP DURATION',
++            style: TextStyle(
++              fontFamily: 'Inter',
++              fontSize: 11,
++              fontWeight: FontWeight.w600,
++              letterSpacing: 0.5,
++              color: AppColors.textSecondaryOnDark,
++            ),
++          ),
++          const SizedBox(width: 12),
++          if (widget.hasVideoLength) ...[
++            _RepDurationPill(
++              label: 'Video',
++              valueText: '${_videoPerRep()}s',
++              active: _isVideoActive,
++              onTap: widget.onSelectVideo,
++            ),
++            const SizedBox(width: 8),
++          ],
++          // Custom pill. When editing, the value becomes an inline
++          // TextField; when not, it's a static coral number. Full-width
++          // fill when there's no Video pill (photos / no-duration
++          // videos) so the single pill doesn't look lost on the row.
++          Expanded(
++            child: _RepDurationPill(
++              label: 'Custom',
++              valueText: _editing
++                  ? null // hidden while editing; text field takes its place
++                  : '${_currentCustomPerRep()}s',
++              active: _isCustomActive,
++              onTap: _editing ? null : _startEditing,
++              trailing: _editing
++                  ? Row(
++                      mainAxisSize: MainAxisSize.min,
++                      children: [
++                        SizedBox(
++                          width: 44,
++                          child: TextField(
++                            controller: _controller,
++                            focusNode: _focusNode,
++                            keyboardType: TextInputType.number,
++                            inputFormatters: [
++                              FilteringTextInputFormatter.digitsOnly,
++                            ],
++                            textAlign: TextAlign.center,
++                            style: const TextStyle(
++                              fontFamily: 'JetBrainsMono',
++                              fontFamilyFallback: ['Menlo', 'Courier'],
++                              fontSize: 14,
++                              fontWeight: FontWeight.w700,
++                              color: AppColors.primary,
++                            ),
++                            decoration: const InputDecoration(
++                              isDense: true,
++                              border: InputBorder.none,
++                              contentPadding: EdgeInsets.zero,
++                              suffixText: 's',
++                              suffixStyle: TextStyle(
++                                fontFamily: 'Inter',
++                                fontSize: 12,
++                                color: AppColors.primary,
++                              ),
++                            ),
++                            onSubmitted: (_) => _commit(),
++                          ),
++                        ),
++                        const SizedBox(width: 6),
++                        GestureDetector(
++                          onTap: _commit,
++                          behavior: HitTestBehavior.opaque,
++                          child: Container(
++                            padding: const EdgeInsets.symmetric(
++                                horizontal: 8, vertical: 2),
++                            decoration: BoxDecoration(
++                              color: AppColors.primary,
++                              borderRadius: BorderRadius.circular(4),
++                            ),
++                            child: const Text(
++                              'Done',
++                              style: TextStyle(
++                                fontFamily: 'Inter',
++                                fontSize: 11,
++                                fontWeight: FontWeight.w600,
++                                color: Colors.white,
++                              ),
++                            ),
++                          ),
++                        ),
++                      ],
++                    )
++                  : null,
++            ),
++          ),
+         ],
+       ),
+     );
+   }
+ }
+ 
++/// One pill inside [_RepDurationRow]. Renders a label and either a
++/// right-aligned value (when [valueText] is set) or a custom trailing
++/// widget (used for inline-editing). Active = coral 1.5px border, inactive
++/// = 1px surfaceBorder.
++class _RepDurationPill extends StatelessWidget {
++  final String label;
++  final String? valueText;
++  final bool active;
++  final VoidCallback? onTap;
++  final Widget? trailing;
++
++  const _RepDurationPill({
++    required this.label,
++    this.valueText,
++    required this.active,
++    required this.onTap,
++    this.trailing,
++  });
++
++  @override
++  Widget build(BuildContext context) {
++    return GestureDetector(
++      onTap: onTap,
++      behavior: HitTestBehavior.opaque,
++      child: AnimatedContainer(
++        duration: AppMotion.fast,
++        curve: AppMotion.standard,
++        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
++        decoration: BoxDecoration(
++          color: active
++              ? AppColors.brandTintBg
++              : AppColors.surfaceRaised,
++          borderRadius: BorderRadius.circular(8),
++          border: Border.all(
++            color: active
++                ? AppColors.primary
++                : AppColors.surfaceBorder,
++            width: active ? 1.5 : 1,
++          ),
++        ),
++        child: Row(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            Text(
++              label,
++              style: TextStyle(
++                fontFamily: 'Inter',
++                fontSize: 12,
++                fontWeight: FontWeight.w600,
++                color: active
++                    ? AppColors.primary
++                    : AppColors.textSecondaryOnDark,
++              ),
++            ),
++            const SizedBox(width: 6),
++            if (valueText != null)
++              Text(
++                valueText!,
++                style: TextStyle(
++                  fontFamily: 'JetBrainsMono',
++                  fontFamilyFallback: const ['Menlo', 'Courier'],
++                  fontSize: 13,
++                  fontWeight: FontWeight.w700,
++                  color: active
++                      ? AppColors.primary
++                      : AppColors.textOnDark,
++                ),
++              ),
++            ?trailing,
++          ],
++        ),
++      ),
++    );
++  }
++}
++
+ class _CustomisedDot extends StatelessWidget {
+   const _CustomisedDot();
+ 
+@@ -789,6 +994,10 @@ class _VerticalSlider extends StatelessWidget {
+   final double max;
+   final int divisions;
+   final String display;
++
++  /// Optional muted suffix after [display]. Used by the Set Rest slider
++  /// to render "30s · default" when the value hasn't been customised yet.
++  final String? displayHint;
+   final ValueChanged<double> onChanged;
+ 
+   const _VerticalSlider({
+@@ -798,6 +1007,7 @@ class _VerticalSlider extends StatelessWidget {
+     required this.max,
+     required this.divisions,
+     required this.display,
++    this.displayHint,
+     required this.onChanged,
+   });
+ 
+@@ -821,15 +1031,34 @@ class _VerticalSlider extends StatelessWidget {
+                   color: AppColors.textSecondaryOnDark,
+                 ),
+               ),
+-              Text(
+-                display,
+-                style: const TextStyle(
+-                  fontFamily: 'JetBrainsMono',
+-                  fontFamilyFallback: ['Menlo', 'Courier'],
+-                  fontSize: 14,
+-                  fontWeight: FontWeight.w700,
+-                  color: AppColors.textOnDark,
+-                ),
++              Row(
++                mainAxisSize: MainAxisSize.min,
++                crossAxisAlignment: CrossAxisAlignment.baseline,
++                textBaseline: TextBaseline.alphabetic,
++                children: [
++                  Text(
++                    display,
++                    style: const TextStyle(
++                      fontFamily: 'JetBrainsMono',
++                      fontFamilyFallback: ['Menlo', 'Courier'],
++                      fontSize: 14,
++                      fontWeight: FontWeight.w700,
++                      color: AppColors.textOnDark,
++                    ),
++                  ),
++                  if (displayHint != null) ...[
++                    const SizedBox(width: 6),
++                    Text(
++                      '· $displayHint',
++                      style: const TextStyle(
++                        fontFamily: 'Inter',
++                        fontSize: 11,
++                        fontWeight: FontWeight.w500,
++                        color: AppColors.textSecondaryOnDark,
++                      ),
++                    ),
++                  ],
++                ],
+               ),
+             ],
+           ),

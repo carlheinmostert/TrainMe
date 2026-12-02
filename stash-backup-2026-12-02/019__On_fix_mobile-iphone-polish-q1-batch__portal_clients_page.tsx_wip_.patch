@@ -1,0 +1,12 @@
+diff --git a/web-portal/src/app/clients/page.tsx b/web-portal/src/app/clients/page.tsx
+index ab1c5e9..6132cfc 100644
+--- a/web-portal/src/app/clients/page.tsx
++++ b/web-portal/src/app/clients/page.tsx
+@@ -91,6 +91,7 @@ export default async function ClientsPage({
+           sessions={sessions}
+           isOwnerView={isOwner}
+           practiceQs={`?practice=${practiceId}`}
++          practiceId={practiceId}
+         />
+       </div>
+     </main>

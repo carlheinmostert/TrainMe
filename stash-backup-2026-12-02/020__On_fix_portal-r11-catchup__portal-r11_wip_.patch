@@ -1,0 +1,252 @@
+diff --git a/web-portal/src/components/ClientsList.tsx b/web-portal/src/components/ClientsList.tsx
+index 8512025..6c4a98a 100644
+--- a/web-portal/src/components/ClientsList.tsx
++++ b/web-portal/src/components/ClientsList.tsx
+@@ -1,6 +1,7 @@
+ 'use client';
+ 
+ import Link from 'next/link';
++import { useRouter } from 'next/navigation';
+ import { useEffect, useMemo, useRef, useState } from 'react';
+ import { getBrowserClient } from '@/lib/supabase-browser';
+ import {
+@@ -20,6 +21,10 @@ type Props = {
+   isOwnerView: boolean;
+   /** Query-string fragment to preserve the active practice across links. */
+   practiceQs: string;
++  /** Active practice id — used by the "+ New client" button to mint
++   *  a row via `upsert_client`. Kept separate from `practiceQs` because
++   *  the RPC needs the raw UUID, not a query fragment. */
++  practiceId: string;
+ };
+ 
+ type ClientStats = {
+@@ -55,9 +60,18 @@ export function ClientsList({
+   sessions,
+   isOwnerView,
+   practiceQs,
++  practiceId,
+ }: Props) {
++  const router = useRouter();
+   const [query, setQuery] = useState('');
+   const [practitionerEmail, setPractitionerEmail] = useState<string>('all');
++  /**
++   * Creating-client latch. Prevents double-taps on the "+ New client"
++   * button from minting two rows — the RPC is idempotent by name so a
++   * collision would resolve the same id, but the user would see a flash
++   * of the button toggling. Cheap guard.
++   */
++  const [creating, setCreating] = useState(false);
+   /**
+    * Client ids removed optimistically by a Delete-with-Undo flow. The
+    * row vanishes immediately; Undo re-adds it. Kept out of the `clients`
+@@ -173,6 +187,42 @@ export function ClientsList({
+     scheduleToastDismiss();
+   }
+ 
++  /**
++   * "+ New client" — mints a placeholder-named client and drops the
++   * practitioner straight into `/clients/[id]` where the inline-edit
++   * title takes over. R-01 + `feedback_no_popups_ever.md`: no modal,
++   * no prompt, no "what's their name?" dialog.
++   *
++   * The placeholder is "New client N" with N = first unused index
++   * across the currently-visible clients. Matches the mobile
++   * implementation in `home_screen.dart` so both surfaces feel the
++   * same when you tap the add affordance.
++   */
++  async function handleNewClient() {
++    if (creating) return;
++    setCreating(true);
++    // Find first unused "New client {N}" index — matches mobile.
++    let i = 1;
++    while (clients.some((c) => c.name === `New client ${i}`)) {
++      i += 1;
++    }
++    const defaultName = `New client ${i}`;
++    try {
++      const api = createPortalApi(getBrowserClient());
++      const newId = await api.upsertClient(practiceId, defaultName);
++      router.push(`/clients/${newId}${practiceQs}`);
++      // Don't reset `creating` — we're navigating away. Leaving it true
++      // keeps the button inert through the brief render before the new
++      // page takes over.
++    } catch (e) {
++      setCreating(false);
++      const msg =
++        e instanceof Error ? `Couldn't create — ${e.message}` : "Couldn't create.";
++      setToast({ kind: 'error', text: msg, client: null });
++      scheduleToastDismiss();
++    }
++  }
++
+   async function handleUndo(client: PracticeClient) {
+     if (toastTimer.current) clearTimeout(toastTimer.current);
+     setToast(null);
+@@ -260,16 +310,28 @@ export function ClientsList({
+ 
+   if (clients.length === 0) {
+     return (
+-      <div className="mt-10 rounded-lg border border-surface-border bg-surface-base p-8 text-center text-ink-muted">
+-        You&rsquo;ll see clients here once you publish a plan for them.
++      <div className="mt-10 rounded-lg border border-surface-border bg-surface-base p-8 text-center">
++        <p className="text-ink-muted">
++          No clients yet. Add one to get started, or publish a plan from the
++          mobile app and they&rsquo;ll appear here.
++        </p>
++        <button
++          type="button"
++          onClick={handleNewClient}
++          disabled={creating}
++          className="mt-5 inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-surface-bg transition hover:bg-brand-light disabled:cursor-not-allowed disabled:opacity-60"
++        >
++          <PlusIcon />
++          {creating ? 'Creating\u2026' : 'New client'}
++        </button>
+       </div>
+     );
+   }
+ 
+   return (
+     <div>
+-      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
+-        <div>
++      <div className="mt-6 flex flex-wrap items-start gap-3">
++        <div className="min-w-[220px] flex-1">
+           <label htmlFor="clients-search" className="sr-only">
+             Search clients
+           </label>
+@@ -305,6 +367,20 @@ export function ClientsList({
+             </select>
+           </div>
+         )}
++
++        {/* "+ New client" — R-01 + feedback_no_popups_ever.md: mints a
++            "New client {N}" placeholder via `upsert_client` and routes to
++            `/clients/[id]` where inline rename takes over. No modal, no
++            prompt. Mirrors mobile's Home-screen FAB. */}
++        <button
++          type="button"
++          onClick={handleNewClient}
++          disabled={creating}
++          className="inline-flex shrink-0 items-center gap-2 rounded-md bg-brand px-3 py-2 text-sm font-semibold text-surface-bg transition hover:bg-brand-light disabled:cursor-not-allowed disabled:opacity-60"
++        >
++          <PlusIcon />
++          {creating ? 'Creating\u2026' : 'New client'}
++        </button>
+       </div>
+ 
+       <p className="mt-2 text-xs text-ink-dim">
+@@ -321,12 +397,9 @@ export function ClientsList({
+                 href={`/clients/${c.id}${practiceQs}`}
+                 className="flex h-full flex-col rounded-lg border border-surface-border bg-surface-base p-4 transition hover:border-brand hover:shadow-focus-ring focus-visible:border-brand focus-visible:outline-none"
+               >
+-                <div className="flex items-start justify-between gap-3">
+-                  <h3 className="font-heading text-base font-semibold text-ink">
+-                    {c.name}
+-                  </h3>
+-                  <ConsentChip consent={c.videoConsent} />
+-                </div>
++                <h3 className="font-heading text-base font-semibold text-ink">
++                  {c.name}
++                </h3>
+ 
+                 <p className="mt-2 text-xs text-ink-muted">
+                   {stats
+@@ -435,42 +508,26 @@ type DeleteToast =
+   | { kind: 'error'; text: string; client: null };
+ 
+ // ----------------------------------------------------------------------------
+-// Consent chip — composable "Line drawing only" / "+ Grayscale" / "+ Original"
++// Plus-glyph icon — used by the "+ New client" affordance. Kept inline
++// to dodge a dependency on a wider icon set for a single glyph.
+ // ----------------------------------------------------------------------------
+ 
+-function ConsentChip({
+-  consent,
+-}: {
+-  consent: { grayscale: boolean; original: boolean };
+-}) {
+-  const parts: { label: string; tone: 'muted' | 'tint' | 'brand' }[] = [
+-    { label: 'Line drawing', tone: 'muted' },
+-  ];
+-  if (consent.grayscale) parts.push({ label: 'B&W', tone: 'tint' });
+-  if (consent.original) parts.push({ label: 'Colour', tone: 'brand' });
+-
+-  // Single-chip rendering with separators. Consent expands rather than
+-  // replacing — matches the voice: additive, not paternalistic.
+-  const colourClass =
+-    parts.some((p) => p.tone === 'brand')
+-      ? 'border-brand/60 bg-brand/10 text-brand-light'
+-      : parts.some((p) => p.tone === 'tint')
+-        ? 'border-brand/30 bg-brand/[0.06] text-ink'
+-        : 'border-surface-border bg-surface-raised text-ink-muted';
+-
+-  const label =
+-    parts.length === 1
+-      ? 'Line drawing only'
+-      : parts
+-          .map((p, i) => (i === 0 ? p.label : `+ ${p.label}`))
+-          .join(' ');
+-
++function PlusIcon() {
+   return (
+-    <span
+-      className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium tracking-wide ${colourClass}`}
++    <svg
++      xmlns="http://www.w3.org/2000/svg"
++      viewBox="0 0 20 20"
++      fill="none"
++      aria-hidden="true"
++      className="h-3.5 w-3.5"
+     >
+-      {label}
+-    </span>
++      <path
++        d="M10 4v12M4 10h12"
++        stroke="currentColor"
++        strokeWidth="2"
++        strokeLinecap="round"
++      />
++    </svg>
+   );
+ }
+ 
+diff --git a/web-portal/src/lib/supabase/api.ts b/web-portal/src/lib/supabase/api.ts
+index 8aff0d4..01def02 100644
+--- a/web-portal/src/lib/supabase/api.ts
++++ b/web-portal/src/lib/supabase/api.ts
+@@ -486,6 +486,33 @@ export class PortalApi {
+     if (error) throw new Error(error.message);
+   }
+ 
++  /**
++   * Create-or-resolve a client by name inside a practice. Wraps the
++   * `upsert_client(p_practice_id, p_name)` SECURITY DEFINER RPC — idempotent
++   * by `(practice_id, trim(name))`. Used by the portal's "+ New client"
++   * affordance on `/clients` to mint a row with an auto-generated
++   * "New client N" placeholder, then redirect into `/clients/[id]` where
++   * inline rename takes over (no popup — R-01 + the "no popups ever" rule
++   * from `feedback_no_popups_ever.md`).
++   *
++   * Returns the client's UUID. Throws on RPC error so the caller can
++   * surface a toast — auth (28000), missing practice id / empty name
++   * (22023), or non-member caller (42501) surface as generic Errors here;
++   * the affordance always calls with valid caller-scoped arguments so the
++   * only realistic failure is transient network.
++   */
++  async upsertClient(practiceId: string, name: string): Promise<string> {
++    const { data, error } = await this.supabase.rpc('upsert_client', {
++      p_practice_id: practiceId,
++      p_name: name,
++    });
++    if (error) throw new Error(error.message);
++    if (!data || typeof data !== 'string') {
++      throw new Error('upsert_client returned no id');
++    }
++    return data;
++  }
++
+   /**
+    * Rename a client. Wraps the `rename_client(p_client_id, p_new_name)`
+    * SECURITY DEFINER RPC from milestone J.

@@ -1,0 +1,246 @@
+diff --git a/docs/test-scripts/2026-04-20-wave2-device-qa.results.json b/docs/test-scripts/2026-04-20-wave2-device-qa.results.json
+new file mode 100644
+index 0000000..f097ff9
+--- /dev/null
++++ b/docs/test-scripts/2026-04-20-wave2-device-qa.results.json
+@@ -0,0 +1,166 @@
++{
++  "items": {
++    "1": {
++      "note": "",
++      "status": "pass"
++    },
++    "10": {
++      "note": "",
++      "status": "pass"
++    },
++    "11": {
++      "note": "",
++      "status": "pass"
++    },
++    "12": {
++      "note": "",
++      "status": "pass"
++    },
++    "13": {
++      "note": "",
++      "status": "pass"
++    },
++    "14": {
++      "note": "",
++      "status": "pass"
++    },
++    "15": {
++      "note": "",
++      "status": "pass"
++    },
++    "16": {
++      "note": "",
++      "status": "pass"
++    },
++    "17": {
++      "note": "",
++      "status": "pass"
++    },
++    "18": {
++      "note": "",
++      "status": "pass"
++    },
++    "19": {
++      "note": "",
++      "status": "pass"
++    },
++    "2": {
++      "note": "",
++      "status": "pass"
++    },
++    "20": {
++      "note": "",
++      "status": "pass"
++    },
++    "21": {
++      "note": "",
++      "status": "pass"
++    },
++    "22": {
++      "note": "The pending doesn't show while in offline mode, it comes back momentarily when you go online and then it deletes the item properly. So it's just a timing and notification issue, very minor.",
++      "status": "pass"
++    },
++    "23": {
++      "note": "",
++      "status": "pass"
++    },
++    "24": {
++      "note": "",
++      "status": "pass"
++    },
++    "25": {
++      "note": "",
++      "status": "pass"
++    },
++    "26": {
++      "note": "",
++      "status": "pass"
++    },
++    "27": {
++      "note": "",
++      "status": "pass"
++    },
++    "28": {
++      "note": "",
++      "status": "pass"
++    },
++    "29": {
++      "note": "",
++      "status": "pass"
++    },
++    "3": {
++      "note": "the mute button on screen pauses the video",
++      "status": "pass"
++    },
++    "30": {
++      "note": "",
++      "status": "pass"
++    },
++    "31": {
++      "note": "",
++      "status": "pass"
++    },
++    "32": {
++      "note": "",
++      "status": "pass"
++    },
++    "33": {
++      "note": "",
++      "status": "pass"
++    },
++    "34": {
++      "note": "",
++      "status": "pass"
++    },
++    "35": {
++      "note": "",
++      "status": "pass"
++    },
++    "36": {
++      "note": "",
++      "status": "pass"
++    },
++    "37": {
++      "note": "",
++      "status": "pass"
++    },
++    "38": {
++      "note": "",
++      "status": "pass"
++    },
++    "39": {
++      "note": "",
++      "status": "pass"
++    },
++    "4": {
++      "note": "",
++      "status": "pass"
++    },
++    "40": {
++      "note": "",
++      "status": "pass"
++    },
++    "5": {
++      "note": "please reduce default new excersize delay from 15s to 5. also make this a parameter editable by the practinioner per excersize.",
++      "status": "pass"
++    },
++    "6": {
++      "note": "",
++      "status": "pass"
++    },
++    "7": {
++      "note": "the bottom aligned excerzie strategy seems to be colliding with the long press popup",
++      "status": "fail"
++    },
++    "8": {
++      "note": "",
++      "status": "pass"
++    },
++    "9": {
++      "note": "",
++      "status": "pass"
++    }
++  },
++  "updatedAt": "2026-04-20T13:20:08.412Z",
++  "wave": "wave-2"
++}
+\ No newline at end of file
+diff --git a/docs/test-scripts/2026-04-20-wave3-device-qa.results.json b/docs/test-scripts/2026-04-20-wave3-device-qa.results.json
+new file mode 100644
+index 0000000..606121c
+--- /dev/null
++++ b/docs/test-scripts/2026-04-20-wave3-device-qa.results.json
+@@ -0,0 +1,66 @@
++{
++  "items": {
++    "1": {
++      "note": "It seems like something is popping behind the excersize.  maybe a z order issue",
++      "status": "fail"
++    },
++    "10": {
++      "note": "unable to test",
++      "status": "fail"
++    },
++    "11": {
++      "note": "",
++      "status": "pass"
++    },
++    "12": {
++      "note": "",
++      "status": "pass"
++    },
++    "13": {
++      "note": "",
++      "status": "pass"
++    },
++    "14": {
++      "note": "the bottom padding can be 3 times bigger",
++      "status": "pass"
++    },
++    "15": {
++      "note": "",
++      "status": "pass"
++    },
++    "16": {
++      "note": "",
++      "status": "pass"
++    },
++    "3": {
++      "note": "",
++      "status": "pass"
++    },
++    "4": {
++      "note": "",
++      "status": "pass"
++    },
++    "5": {
++      "note": "",
++      "status": "pass"
++    },
++    "6": {
++      "note": "",
++      "status": "pass"
++    },
++    "7": {
++      "note": "",
++      "status": "pass"
++    },
++    "8": {
++      "note": "When I edit this field, I get a numeric editor which has no enter button. It means that I can't just enter a value and hit enter by definition. I actually have no way of entering a new value because there's no way to commit that value. I'm failing this test.",
++      "status": "fail"
++    },
++    "9": {
++      "note": "unable to test",
++      "status": "fail"
++    }
++  },
++  "updatedAt": "2026-04-20T16:54:10.265Z",
++  "wave": "wave-3"
++}
+\ No newline at end of file

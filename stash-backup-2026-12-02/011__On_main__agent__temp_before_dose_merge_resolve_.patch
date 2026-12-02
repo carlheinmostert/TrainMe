@@ -1,0 +1,2707 @@
+diff --git a/app/assets/web-player/api.js b/app/assets/web-player/api.js
+index 03ebb7f..ecfc185 100644
+--- a/app/assets/web-player/api.js
++++ b/app/assets/web-player/api.js
+@@ -63,6 +63,19 @@
+  * is purely a playback-time clamp. This module normalises both keys
+  * to explicit null when absent.
+  *
++ * ## Per-set DOSE (Wave 41 — current)
++ *
++ * `get_plan_full` now returns one row per exercise carrying:
++ *   - sets: [{position, reps, hold_seconds, weight_kg,
++ *            breather_seconds_after}, ...]   (empty for rest)
++ *   - rest_seconds: integer | null           (rest exercises only)
++ * The legacy top-level `reps` / `sets` (int) / `hold_seconds` /
++ * `inter_set_rest_seconds` / `custom_duration_seconds` keys have been
++ * REMOVED from the RPC. This module coerces every set field to a
++ * number where applicable and leaves `weight_kg` as either a number or
++ * null (null = bodyweight). Rest exercises always carry an empty
++ * `sets: []`; their duration lives in `rest_seconds`.
++ *
+  * Exposed on `window.HomefitApi` so `app.js` (a plain script, not an
+  * ES module) can reach it. When the web player gains a bundler this
+  * turns into a proper `export`.
+@@ -111,17 +124,63 @@
+     }
+   }
+ 
+-  async function getPlanFullLocal(planId) {
+-    const effectiveId = planId || getLocalPlanId();
+-    if (!effectiveId) throw new Error('Plan not found');
+-    const response = await fetch(`/api/plan/${encodeURIComponent(effectiveId)}`, {
+-      method: 'GET',
+-      headers: { 'Accept': 'application/json' },
+-    });
+-    if (!response.ok) throw new Error('Plan not found');
+-    const payload = await response.json();
+-    if (!payload || !payload.plan) throw new Error('Plan not found');
+-    const exercises = (payload.exercises || []).map((e) => ({
++  /**
++   * Coerce a numeric-ish value to a finite number, or `def` when the
++   * value is null/undefined/NaN/non-finite. Used by the per-set
++   * normaliser below — server may send strings (numeric jsonb is rare
++   * in PostgREST output, but we belt-and-brace) or null.
++   */
++  function _coerceNum(v, def) {
++    if (v === null || v === undefined) return def;
++    const n = Number(v);
++    if (!Number.isFinite(n)) return def;
++    return n;
++  }
++
++  /**
++   * Coerce a numeric-ish value to a finite number, OR explicit null
++   * when the source is null/undefined. Used for `weight_kg` which
++   * carries a load-bearing null = bodyweight signal.
++   */
++  function _coerceNumOrNull(v) {
++    if (v === null || v === undefined) return null;
++    const n = Number(v);
++    if (!Number.isFinite(n)) return null;
++    return n;
++  }
++
++  /**
++   * Wave 41 per-set normaliser. The server sends each exercise with a
++   * `sets: [{position, reps, hold_seconds, weight_kg,
++   * breather_seconds_after}, ...]` array (empty for rest). We coerce
++   * every numeric field and preserve `weight_kg`'s null-vs-number
++   * distinction (null = bodyweight; number = kg).
++   */
++  function _normaliseSets(rawSets) {
++    if (!Array.isArray(rawSets)) return [];
++    return rawSets
++      .map((s, i) => ({
++        position: _coerceNum(s && s.position, i),
++        reps: Math.max(0, _coerceNum(s && s.reps, 0)),
++        hold_seconds: Math.max(0, _coerceNum(s && s.hold_seconds, 0)),
++        weight_kg: _coerceNumOrNull(s && s.weight_kg),
++        breather_seconds_after: Math.max(
++          0,
++          _coerceNum(s && s.breather_seconds_after, 0),
++        ),
++      }))
++      .sort((a, b) => a.position - b.position);
++  }
++
++  /**
++   * Per-exercise normaliser, shared between the live RPC path and the
++   * mobile WebView (`getPlanFullLocal`) so both surfaces see the same
++   * key shape. Drops the legacy top-level `reps` / `sets` (int) /
++   * `hold_seconds` / `inter_set_rest_seconds` / `custom_duration_seconds`
++   * keys — `app.js` reads everything from `sets: [...]` now.
++   */
++  function _normaliseExercise(e) {
++    return {
+       ...e,
+       line_drawing_url: e.line_drawing_url || e.media_url || null,
+       grayscale_url: e.grayscale_url || null,
+@@ -129,11 +188,6 @@
+       grayscale_segmented_url: e.grayscale_segmented_url || null,
+       original_segmented_url: e.original_segmented_url || null,
+       mask_url: e.mask_url || null,
+-      // Milestone Q — per-exercise inter-set rest ("Post Rep Breather").
+-      // null = no breather (legacy rows / pre-migration), 0 = explicit
+-      // disable, >0 = breather seconds. app.js consumes this to drive
+-      // the segmented progress bar + sage breather overlay.
+-      inter_set_rest_seconds: e.inter_set_rest_seconds ?? null,
+       // Milestone X — per-exercise soft-trim window (Wave 20).
+       // Both null = no trim, full clip plays. Both set = mobile + web
+       // player clamp `<video>.currentTime` to [start, end] in ms and
+@@ -143,12 +197,36 @@
+       end_offset_ms: e.end_offset_ms ?? null,
+       // Wave 24 — number of reps captured in the source video. NULL =
+       // legacy / pre-migration row (player treats as 1 rep per loop,
+-      // preserving pre-Wave-24 playback math). Drives the per-rep /
+-      // per-set time derivation in calculatePerSetSeconds /
+-      // calculateDuration; replaces the manual custom_duration_seconds
+-      // override in the practitioner UI.
++      // preserving pre-Wave-24 playback math). Drives the per-rep
++      // duration derivation in calculatePerSetSeconds.
+       video_reps_per_loop: e.video_reps_per_loop ?? null,
+-    }));
++      // Wave 41 per-set DOSE. Always present as an array (empty for
++      // rest exercises). Each entry: position, reps, hold_seconds,
++      // weight_kg (null = bodyweight), breather_seconds_after.
++      sets: _normaliseSets(e.sets),
++      // Top-level rest_seconds for rest exercises (null otherwise).
++      // Legacy fallback to `hold_seconds` / `custom_duration_seconds`
++      // only kicks in if the server returns them on a rest row — the
++      // RPC has dropped those keys but defensive readers stay cheap.
++      rest_seconds: e.rest_seconds == null
++        ? (e.media_type === 'rest'
++            ? _coerceNumOrNull(e.hold_seconds ?? e.custom_duration_seconds)
++            : null)
++        : _coerceNumOrNull(e.rest_seconds),
++    };
++  }
++
++  async function getPlanFullLocal(planId) {
++    const effectiveId = planId || getLocalPlanId();
++    if (!effectiveId) throw new Error('Plan not found');
++    const response = await fetch(`/api/plan/${encodeURIComponent(effectiveId)}`, {
++      method: 'GET',
++      headers: { 'Accept': 'application/json' },
++    });
++    if (!response.ok) throw new Error('Plan not found');
++    const payload = await response.json();
++    if (!payload || !payload.plan) throw new Error('Plan not found');
++    const exercises = (payload.exercises || []).map(_normaliseExercise);
+     exercises.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+     return { ...payload, exercises };
+   }
+@@ -189,35 +267,9 @@
+ 
+     // Normalise exercise shape so app.js can rely on treatment keys
+     // always being present (nullable ones explicitly null rather than
+-    // undefined). Keeps downstream code branch-light.
+-    const exercises = (payload.exercises || []).map((e) => ({
+-      ...e,
+-      line_drawing_url: e.line_drawing_url || e.media_url || null,
+-      grayscale_url: e.grayscale_url || null,
+-      original_url: e.original_url || null,
+-      grayscale_segmented_url: e.grayscale_segmented_url || null,
+-      original_segmented_url: e.original_segmented_url || null,
+-      mask_url: e.mask_url || null,
+-      // Milestone Q — per-exercise inter-set rest ("Post Rep Breather").
+-      // null = no breather (legacy rows / pre-migration), 0 = explicit
+-      // disable, >0 = breather seconds. app.js consumes this to drive
+-      // the segmented progress bar + sage breather overlay.
+-      inter_set_rest_seconds: e.inter_set_rest_seconds ?? null,
+-      // Milestone X — per-exercise soft-trim window (Wave 20).
+-      // Both null = no trim, full clip plays. Both set = mobile + web
+-      // player clamp `<video>.currentTime` to [start, end] in ms and
+-      // loop within the window. Same trim applies across all three
+-      // treatments since they share source timing.
+-      start_offset_ms: e.start_offset_ms ?? null,
+-      end_offset_ms: e.end_offset_ms ?? null,
+-      // Wave 24 — number of reps captured in the source video. NULL =
+-      // legacy / pre-migration row (player treats as 1 rep per loop,
+-      // preserving pre-Wave-24 playback math). Drives the per-rep /
+-      // per-set time derivation in calculatePerSetSeconds /
+-      // calculateDuration; replaces the manual custom_duration_seconds
+-      // override in the practitioner UI.
+-      video_reps_per_loop: e.video_reps_per_loop ?? null,
+-    }));
++    // undefined). Keeps downstream code branch-light. Shared with the
++    // mobile WebView path via _normaliseExercise.
++    const exercises = (payload.exercises || []).map(_normaliseExercise);
+     exercises.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+ 
+     return { ...payload, exercises };
+@@ -260,9 +312,183 @@
+     }
+   }
+ 
++  // ==================================================================
++  // Wave 17 — Analytics consent + event tracking RPCs
++  // ==================================================================
++
++  /**
++   * `start_analytics_session(p_plan_id, p_user_agent_bucket)` — starts an
++   * anonymous analytics session for this plan view. Returns the session UUID
++   * or null if the practitioner has disabled analytics for this client.
++   *
++   * The returned session ID is the handle passed to every subsequent event
++   * call; a null return means the player should skip the consent banner
++   * entirely and never emit events.
++   *
++   * Skipped on the local surface (mobile preview WebView) — same reasoning
++   * as recordPlanOpened: practitioner rehearsal isn't a real client open.
++   */
++  async function startAnalyticsSession(planId, userAgentBucket) {
++    if (!planId) return null;
++    if (isLocalSurface()) return null;
++    try {
++      const response = await fetch(
++        `${SUPABASE_URL}/rest/v1/rpc/start_analytics_session`,
++        {
++          method: 'POST',
++          headers: {
++            'apikey': SUPABASE_ANON_KEY,
++            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
++            'Content-Type': 'application/json',
++          },
++          body: JSON.stringify({
++            p_plan_id: planId,
++            p_user_agent_bucket: userAgentBucket || 'other',
++          }),
++        },
++      );
++      if (!response.ok) return null;
++      const result = await response.json();
++      // The RPC returns the UUID directly (scalar) or null.
++      return result || null;
++    } catch (err) {
++      try { console.warn('[homefit] start_analytics_session failed:', err); } catch (_) {}
++      return null;
++    }
++  }
++
++  /**
++   * `log_analytics_event(p_session_id, p_event_kind, p_exercise_id, p_event_data)`
++   * — persists a single event row. Rate-limited server-side (~1/sec per session).
++   *
++   * Fire-and-forget; errors are logged but never thrown.
++   */
++  async function logAnalyticsEvent(sessionId, eventKind, exerciseId, eventData) {
++    if (!sessionId || !eventKind) return;
++    if (isLocalSurface()) return;
++    try {
++      await fetch(
++        `${SUPABASE_URL}/rest/v1/rpc/log_analytics_event`,
++        {
++          method: 'POST',
++          headers: {
++            'apikey': SUPABASE_ANON_KEY,
++            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
++            'Content-Type': 'application/json',
++          },
++          body: JSON.stringify({
++            p_session_id: sessionId,
++            p_event_kind: eventKind,
++            p_exercise_id: exerciseId || null,
++            p_event_data: eventData || null,
++          }),
++        },
++      );
++    } catch (err) {
++      try { console.warn('[homefit] log_analytics_event failed:', err); } catch (_) {}
++    }
++  }
++
++  /**
++   * `set_analytics_consent(p_session_id, p_granted)` — records the client's
++   * consent decision (accept or reject) for this session.
++   */
++  async function setAnalyticsConsent(sessionId, granted) {
++    if (!sessionId) return;
++    if (isLocalSurface()) return;
++    try {
++      await fetch(
++        `${SUPABASE_URL}/rest/v1/rpc/set_analytics_consent`,
++        {
++          method: 'POST',
++          headers: {
++            'apikey': SUPABASE_ANON_KEY,
++            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
++            'Content-Type': 'application/json',
++          },
++          body: JSON.stringify({
++            p_session_id: sessionId,
++            p_granted: !!granted,
++          }),
++        },
++      );
++    } catch (err) {
++      try { console.warn('[homefit] set_analytics_consent failed:', err); } catch (_) {}
++    }
++  }
++
++  /**
++   * `revoke_analytics_consent(p_plan_id, p_session_id)` — called from the
++   * "Stop sharing" button on the transparency page. Revokes consent for
++   * this session and flags the plan for no further analytics.
++   */
++  async function revokeAnalyticsConsent(planId, sessionId) {
++    if (!planId) return;
++    if (isLocalSurface()) return;
++    try {
++      await fetch(
++        `${SUPABASE_URL}/rest/v1/rpc/revoke_analytics_consent`,
++        {
++          method: 'POST',
++          headers: {
++            'apikey': SUPABASE_ANON_KEY,
++            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
++            'Content-Type': 'application/json',
++          },
++          body: JSON.stringify({
++            p_plan_id: planId,
++            p_session_id: sessionId || null,
++          }),
++        },
++      );
++    } catch (err) {
++      try { console.warn('[homefit] revoke_analytics_consent failed:', err); } catch (_) {}
++    }
++  }
++
++  /**
++   * `get_plan_sharing_context(p_plan_id)` — returns minimal practitioner +
++   * practice + client context for the transparency page greeting.
++   *
++   * Returns { practitioner_name, practice_name, client_first_name,
++   * analytics_allowed } or null when the plan is deleted / analytics
++   * disabled at the client level.
++   */
++  async function getPlanSharingContext(planId) {
++    if (!planId) return null;
++    try {
++      const response = await fetch(
++        `${SUPABASE_URL}/rest/v1/rpc/get_plan_sharing_context`,
++        {
++          method: 'POST',
++          headers: {
++            'apikey': SUPABASE_ANON_KEY,
++            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
++            'Content-Type': 'application/json',
++          },
++          body: JSON.stringify({ p_plan_id: planId }),
++        },
++      );
++      if (!response.ok) return null;
++      const rows = await response.json();
++      // RPC returns TABLE — PostgREST wraps as an array. Grab first row.
++      if (Array.isArray(rows) && rows.length > 0) return rows[0];
++      if (rows && !Array.isArray(rows)) return rows;
++      return null;
++    } catch (err) {
++      try { console.warn('[homefit] get_plan_sharing_context failed:', err); } catch (_) {}
++      return null;
++    }
++  }
++
+   window.HomefitApi = Object.freeze({
+     getPlanFull,
+     recordPlanOpened,
++    startAnalyticsSession,
++    logAnalyticsEvent,
++    setAnalyticsConsent,
++    revokeAnalyticsConsent,
++    getPlanSharingContext,
+     isLocalSurface,
+     getLocalPlanId,
+     SUPABASE_URL,
+diff --git a/app/assets/web-player/app.js b/app/assets/web-player/app.js
+index d0e8c3e..0c83656 100644
+--- a/app/assets/web-player/app.js
++++ b/app/assets/web-player/app.js
+@@ -17,7 +17,7 @@
+ // together — bumping one without the other will leave the version
+ // label stale on a freshly-cached client. Convention: drop the
+ // `homefit-player-` prefix; keep the `vN-slug` tail.
+-const PLAYER_VERSION = 'v69-photo-treatment-override-fix';
++const PLAYER_VERSION = 'v81-per-set';
+ 
+ // ============================================================
+ // Native bridge (Wave 4 Phase 2)
+@@ -104,6 +104,231 @@ let slides = [];
+ let currentIndex = 0;
+ let swipeState = { active: false, startX: 0, startY: 0, currentX: 0, startTime: 0, didSwipe: false };
+ 
++// ============================================================
++// Wave 17 — Analytics consent + event tracking state
++// ============================================================
++//
++// Session lifecycle: on plan load, startAnalyticsSession is called.
++// If it returns a session ID, the banner is shown (unless localStorage
++// records a prior decision). Consent drives whether events fire.
++//
++// `analyticsSessionId` — the session UUID from the server, or null if
++// analytics is practitioner-disabled for this client.
++// `analyticsConsented` — true once the client taps "Yes, share";
++// false if "No thanks"; null before the decision.
++// `analyticsTrainerName` — practitioner display name for banner copy.
++// `analyticsSlideViewedAt` — timestamp map per slide index, for
++// computing watched duration on skip/complete.
++
++let analyticsSessionId = null;
++let analyticsConsented = null;
++let analyticsTrainerName = 'your practitioner';
++let analyticsSlideViewedAt = {};
++let analyticsCompletedSlides = {};
++let analyticsPlanOpenTime = null;
++let pauseStartedAt = null;
++
++/**
++ * Detect a coarse user-agent bucket for the analytics session.
++ * No fingerprinting — just the browser family + form factor.
++ */
++function detectUserAgentBucket() {
++  try {
++    const ua = navigator.userAgent || '';
++    const isMobile = /Mobi|Android/i.test(ua);
++    if (/CriOS/i.test(ua) || (/Chrome/i.test(ua) && !/Edg/i.test(ua))) {
++      return isMobile ? 'chrome_mobile' : 'chrome_desktop';
++    }
++    if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) {
++      return isMobile ? 'mobile_safari' : 'safari_desktop';
++    }
++    if (/Firefox/i.test(ua)) {
++      return isMobile ? 'firefox_mobile' : 'firefox_desktop';
++    }
++    return 'other';
++  } catch (_) {
++    return 'other';
++  }
++}
++
++/** localStorage key for persisted consent decision. */
++function analyticsConsentKey(planId) {
++  return 'homefit-analytics-consent-' + (planId || '');
++}
++
++/** localStorage key for the analytics session ID. */
++function analyticsSessionKey(planId) {
++  return 'homefit-session-id-' + (planId || '');
++}
++
++/**
++ * Emit an analytics event if consent has been granted.
++ * `plan_opened` is the exception — it fires regardless (per design doc).
++ */
++function emitAnalyticsEvent(kind, exerciseId, data) {
++  if (!analyticsSessionId) return;
++  // plan_opened fires even without consent (for banner funnel metrics).
++  if (kind !== 'plan_opened' && analyticsConsented !== true) return;
++  window.HomefitApi.logAnalyticsEvent(analyticsSessionId, kind, exerciseId, data);
++}
++
++/**
++ * Show the consent banner (slides in from top).
++ */
++function showConsentBanner() {
++  const existing = document.getElementById('analytics-consent-banner');
++  if (existing) return; // already showing
++
++  const planId = (plan && plan.id) || getPlanIdFromURL();
++  const banner = document.createElement('div');
++  banner.id = 'analytics-consent-banner';
++  banner.className = 'analytics-consent-banner';
++  banner.innerHTML =
++    '<div class="analytics-consent-inner">' +
++      '<p class="analytics-consent-title">Help ' + escapeHTML(analyticsTrainerName) + ' help you.</p>' +
++      '<p class="analytics-consent-body">We\'ll share which exercises you complete, and when. Nothing else.<br>You can stop this anytime.</p>' +
++      '<div class="analytics-consent-actions">' +
++        '<button class="analytics-consent-btn analytics-consent-decline" type="button">No thanks</button>' +
++        '<button class="analytics-consent-btn analytics-consent-accept" type="button">Yes, share</button>' +
++      '</div>' +
++      '<a class="analytics-consent-link" href="/what-we-share' + (planId ? '?p=' + encodeURIComponent(planId) : '') + '" target="_blank" rel="noopener">What\'s shared? \u2192</a>' +
++    '</div>';
++
++  document.body.appendChild(banner);
++  // Force reflow then add the visible class for the slide-in animation.
++  void banner.offsetWidth;
++  banner.classList.add('is-visible');
++
++  banner.querySelector('.analytics-consent-accept').addEventListener('click', function () {
++    onConsentDecision(true);
++  });
++  banner.querySelector('.analytics-consent-decline').addEventListener('click', function () {
++    onConsentDecision(false);
++  });
++}
++
++function onConsentDecision(granted) {
++  analyticsConsented = granted;
++  const planId = (plan && plan.id) || getPlanIdFromURL();
++
++  // Persist to localStorage so repeat opens don't re-prompt.
++  try {
++    localStorage.setItem(analyticsConsentKey(planId), granted ? 'yes' : 'no');
++  } catch (_) { /* quota errors etc */ }
++
++  // Write to server.
++  window.HomefitApi.setAnalyticsConsent(analyticsSessionId, granted);
++
++  // Dismiss the banner.
++  const banner = document.getElementById('analytics-consent-banner');
++  if (banner) {
++    banner.classList.remove('is-visible');
++    setTimeout(function () { banner.remove(); }, 400);
++  }
++}
++
++/**
++ * Initialise analytics for the loaded plan. Called once in init() after
++ * the plan renders. Async — fires network calls but never blocks the
++ * player render path.
++ */
++async function initAnalytics() {
++  if (window.HomefitApi.isLocalSurface()) return;
++
++  const planId = (plan && plan.id) || getPlanIdFromURL();
++  if (!planId) return;
++
++  analyticsPlanOpenTime = Date.now();
++
++  // Start a server session.
++  const sessionId = await window.HomefitApi.startAnalyticsSession(planId, detectUserAgentBucket());
++
++  if (!sessionId) {
++    // Practitioner disabled analytics for this client. No banner, no events.
++    return;
++  }
++
++  analyticsSessionId = sessionId;
++
++  // Persist session ID so the transparency page can read it.
++  try {
++    localStorage.setItem(analyticsSessionKey(planId), sessionId);
++  } catch (_) {}
++
++  // Fetch practitioner name for the banner copy.
++  var ctx = await window.HomefitApi.getPlanSharingContext(planId);
++  if (ctx && ctx.practitioner_name) {
++    analyticsTrainerName = ctx.practitioner_name;
++  }
++
++  // Fire plan_opened regardless of consent (per design doc).
++  emitAnalyticsEvent('plan_opened', null, {
++    referrer: (typeof document !== 'undefined' && document.referrer) || null,
++  });
++
++  // Check localStorage for a prior consent decision.
++  var stored = null;
++  try {
++    stored = localStorage.getItem(analyticsConsentKey(planId));
++  } catch (_) {}
++
++  if (stored === 'yes') {
++    analyticsConsented = true;
++    // Re-confirm with the server in case localStorage drifted.
++    window.HomefitApi.setAnalyticsConsent(analyticsSessionId, true);
++  } else if (stored === 'no') {
++    analyticsConsented = false;
++  } else {
++    // No prior decision — show the consent banner.
++    showConsentBanner();
++  }
++}
++
++/**
++ * Wire the beforeunload / pagehide event for `plan_closed`.
++ */
++function installAnalyticsCloseHandler() {
++  var closeFired = false;
++  function onClose() {
++    if (closeFired) return;
++    closeFired = true;
++    if (!analyticsSessionId || analyticsConsented !== true) return;
++    var elapsed = analyticsPlanOpenTime ? Date.now() - analyticsPlanOpenTime : 0;
++    var eventData = {
++      elapsed_ms: elapsed,
++      slide_index_at_close: currentIndex,
++    };
++    // Use fetch with keepalive for reliability on page close.
++    // keepalive allows the request to outlive the page. Fallback to
++    // fire-and-forget emitAnalyticsEvent if it throws.
++    try {
++      fetch(
++        window.HomefitApi.SUPABASE_URL + '/rest/v1/rpc/log_analytics_event',
++        {
++          method: 'POST',
++          headers: {
++            'apikey': window.HomefitApi.SUPABASE_ANON_KEY,
++            'Authorization': 'Bearer ' + window.HomefitApi.SUPABASE_ANON_KEY,
++            'Content-Type': 'application/json',
++          },
++          body: JSON.stringify({
++            p_session_id: analyticsSessionId,
++            p_event_kind: 'plan_closed',
++            p_exercise_id: null,
++            p_event_data: eventData,
++          }),
++          keepalive: true,
++        },
++      );
++    } catch (_) {
++      emitAnalyticsEvent('plan_closed', null, eventData);
++    }
++  }
++  // pagehide is more reliable than beforeunload on mobile Safari.
++  window.addEventListener('pagehide', onClose);
++  window.addEventListener('beforeunload', onClose);
++}
++
+ // Three-treatment playback — PER SLIDE, driven by exercise.preferred_treatment.
+ //
+ // The practitioner sets a treatment per exercise in the Studio card;
+@@ -166,6 +391,181 @@ let totalSeconds = 0;
+ let workoutTimer = null;
+ let workoutStartTime = null;
+ 
++// ------------------------------------------------------------------
++// v79-hardening (HIGH 1) — signed URL expiry guard.
++//
++// B&W/Original treatment video URLs are pgjwt-signed with a 1-hour TTL.
++// A long workout + pauses can exceed this, causing a 403 → black frame.
++// We listen for `error` events on <video> elements, re-fetch the plan,
++// swap URLs, and retry. Max one retry per video to avoid infinite loops.
++// ------------------------------------------------------------------
++const _videoRetrySet = new Set(); // video element IDs that already retried
++let _urlRefreshInFlight = false;
++
++async function handleVideoError(evt) {
++  const video = evt.target;
++  if (!video || video.tagName !== 'VIDEO') return;
++  const videoId = video.id;
++  if (!videoId || _videoRetrySet.has(videoId)) return; // already retried once
++  _videoRetrySet.add(videoId);
++
++  const planId = (plan && plan.id) || getPlanIdFromURL();
++  if (!planId) return;
++
++  // Show subtle refreshing indicator
++  const card = video.closest('.exercise-card');
++  let refreshLabel = null;
++  if (card) {
++    refreshLabel = document.createElement('div');
++    refreshLabel.className = 'video-refresh-indicator';
++    refreshLabel.textContent = 'Refreshing\u2026';
++    card.appendChild(refreshLabel);
++  }
++
++  try {
++    // Coalesce multiple errors into a single re-fetch
++    if (!_urlRefreshInFlight) {
++      _urlRefreshInFlight = true;
++      const fresh = await fetchPlan(planId);
++      if (fresh && fresh.exercises) {
++        // Update the exercises array in our slides with fresh URLs
++        const freshExMap = {};
++        fresh.exercises.forEach(function (ex) { freshExMap[ex.id] = ex; });
++        slides.forEach(function (s, idx) {
++          const f = freshExMap[s.id];
++          if (!f) return;
++          s.line_drawing_url = f.line_drawing_url;
++          s.grayscale_url = f.grayscale_url;
++          s.original_url = f.original_url;
++          s.grayscale_segmented_url = f.grayscale_segmented_url;
++          s.original_segmented_url = f.original_segmented_url;
++          s.mask_url = f.mask_url;
++        });
++      }
++      _urlRefreshInFlight = false;
++    }
++
++    // Re-resolve the URL for this video's slide
++    const cardEl = video.closest('.exercise-card');
++    const idx = cardEl ? Number(cardEl.getAttribute('data-index')) : NaN;
++    const slide = Number.isFinite(idx) ? slides[idx] : null;
++    if (slide) {
++      const newUrl = resolveTreatmentUrl(slide, slideTreatment(slide));
++      if (newUrl) {
++        video.setAttribute('data-src', newUrl);
++        video.setAttribute('src', newUrl);
++        video.load();
++      }
++    }
++  } catch (err) {
++    console.warn('[homefit] URL refresh failed:', err);
++  } finally {
++    if (refreshLabel) {
++      setTimeout(function () { refreshLabel.remove(); }, 2000);
++    }
++  }
++}
++
++// ------------------------------------------------------------------
++// v79-hardening (HIGH 2) — background tab / screen lock timer drift.
++//
++// When the client locks their phone or switches tabs, setInterval is
++// throttled. On return we fast-forward remainingSeconds by wall-clock
++// elapsed, re-sync the set machine, and resume video.
++// ------------------------------------------------------------------
++let _backgroundedAt = null;
++
++function onVisibilityChange() {
++  if (document.hidden) {
++    _backgroundedAt = Date.now();
++  } else {
++    if (!_backgroundedAt || !isWorkoutMode || !isTimerRunning) {
++      _backgroundedAt = null;
++      return;
++    }
++    const elapsedMs = Date.now() - _backgroundedAt;
++    _backgroundedAt = null;
++    const elapsedSec = Math.floor(elapsedMs / 1000);
++    if (elapsedSec <= 0) return;
++
++    // Fast-forward remaining seconds
++    remainingSeconds = Math.max(0, remainingSeconds - elapsedSec);
++
++    // Fast-forward the set-phase machine — Wave 41 per-set aware.
++    // Each set carries its own breather_seconds_after; we read it
++    // from the active set on every phase transition.
++    if (!isRestSlide()) {
++      const slide = slides[currentIndex];
++      const playSets = playSetsForSlide(slide);
++      let ticksLeft = elapsedSec;
++      while (ticksLeft > 0 && remainingSeconds >= 0) {
++        if (setPhaseRemaining > ticksLeft) {
++          setPhaseRemaining -= ticksLeft;
++          ticksLeft = 0;
++        } else {
++          ticksLeft -= setPhaseRemaining;
++          setPhaseRemaining = 0;
++          // Trigger phase advance
++          const breatherForActiveSet = getBreatherForSet(slide, currentSetIndex);
++          if (setPhase === 'set' && breatherForActiveSet > 0) {
++            setPhase = 'rest';
++            setPhaseRemaining = breatherForActiveSet;
++            interSetRestForSlide = breatherForActiveSet;
++          } else if (setPhase === 'rest') {
++            const isLastSet = currentSetIndex >= totalSetsForSlide - 1;
++            if (!isLastSet) {
++              currentSetIndex++;
++              setPhase = 'set';
++              const nextSet = playSets[currentSetIndex];
++              setPhaseRemaining = calculatePerSetSeconds(nextSet, slide);
++            } else {
++              // Exhausted all sets — clamp
++              setPhaseRemaining = 0;
++              break;
++            }
++          } else {
++            // No breather — advance set
++            const isLastSet = currentSetIndex >= totalSetsForSlide - 1;
++            if (!isLastSet) {
++              currentSetIndex++;
++              const nextSet = playSets[currentSetIndex];
++              setPhaseRemaining = calculatePerSetSeconds(nextSet, slide);
++            } else {
++              break;
++            }
++          }
++        }
++      }
++    }
++
++    if (remainingSeconds <= 0) {
++      // Timer expired while backgrounded
++      remainingSeconds = 0;
++      clearWorkoutTimer();
++      isTimerRunning = false;
++      onTimerComplete();
++      return;
++    }
++
++    // Resume video playback if in a set phase
++    if (setPhase !== 'rest') {
++      const cv = getActiveVideoForSlide(currentIndex);
++      if (cv && cv.paused) {
++        cv.play().catch(function () {});
++      }
++    }
++
++    // Repaint everything
++    updateUI();
++    updateRepStack();
++    updateBreatherOverlay();
++    updateRestCountdownOverlay();
++    updateProgressMatrix();
++    updateTimelineBar();
++  }
++}
++document.addEventListener('visibilitychange', onVisibilityChange);
++
+ // ------------------------------------------------------------------
+ // Milestone Q — Post Rep Breather state.
+ //
+@@ -178,7 +578,8 @@ let workoutStartTime = null;
+ // Current set index (0-based). Incremented when the in-set timer hits
+ // zero; bumped again at the end of the breather.
+ let currentSetIndex = 0;
+-// Total sets for the active slide (cached; same as slides[currentIndex].sets).
++// Total sets for the active slide (cached; same as
++// playSetsForSlide(slides[currentIndex]).length post Wave 41).
+ let totalSetsForSlide = 1;
+ // 'set' | 'rest'. 'rest' means we're inside the inter-set breather.
+ let setPhase = 'set';
+@@ -265,7 +666,18 @@ function prepSecondsFor(slide) {
+ // icon on any video card flips this flag; we push the new value to
+ // every rendered <video> element without touching its paused/playing
+ // state. Persists across slide changes within the same session.
+-let isMuted = false;
++//
++// v79-hardening: isMuted now defaults to true and all videos render with
++// `muted` attribute to guarantee Safari autoplay. After "Start Workout"
++// (a user gesture), we unmute videos that have audio. The user can
++// toggle mute via the speaker button. State persists to localStorage.
++let isMuted = (function () {
++  try {
++    const stored = localStorage.getItem('homefit-muted');
++    if (stored === 'false') return false;
++  } catch (_) {}
++  return true;
++})();
+ 
+ // Segmented-background-effect opt-out (Milestone P toggle — 2026-04-23).
+ //
+@@ -564,6 +976,11 @@ function renderPlan() {
+   // top-stack renderer updateActiveSlideHeader() + updateCardNotes().
+   $cardTrack.innerHTML = slides.map((slide, i) => buildCard(slide, i)).join('');
+ 
++  // Lazy-load videos for the first slide + neighbours. Videos are built
++  // with data-src (not src) to prevent Safari crashing on 46 simultaneous
++  // preload="auto" elements.
++  lazyLoadNearbyVideos(currentIndex);
++
+   // Prime the top-stack header + notes overlay for the first slide.
+   updateActiveSlideHeader();
+   updateCardNotes();
+@@ -662,41 +1079,91 @@ function buildPrepOverlay() {
+ }
+ 
+ /**
+- * Decoded grammar for the active slide — flat list of prescription tokens
+- * that gets appended to the exercise name on the single-line title row.
+- *   Standalone exercise: `3 sets · 10 reps · 5s hold`
+- *   Circuit exercise:    `10 reps · 5s hold`  (sets suppressed — circuits own the count)
+- *   Rest:                `30s rest`
++ * Wave 41 — decoded grammar for the active slide. Reads `slide.sets[]`
++ * (post per-set DOSE refactor) and produces a per-set summary:
++ *   Uniform:           `3 × 10 @ 15 kg · 60 s rest`
++ *   Pyramid (varied):  `10/8/6 @ 12.5/15/17.5 kg · 60 s rest`
++ *   Bodyweight:        `3 × 10 · 30 s hold · 60 s rest`
++ *   Mixed breathers:   `3 sets · varied`
++ *   Circuit (1 set):   `10 reps @ 15 kg · 30 s hold`  (round count owned by matrix)
++ *   Rest:              `30 s rest`
++ *
+  * Returns a plain string (no HTML) — the caller sets textContent.
+  */
+ function buildDecodedGrammar(slide) {
+   if (!slide) return '';
+   if (slide.media_type === 'rest') {
+-    const secs = Number.parseInt(slide.hold_seconds, 10)
+-      || Number.parseInt(slide.custom_duration_seconds, 10)
+-      || 30;
+-    return `${secs}s rest`;
++    const v = slide.rest_seconds;
++    const secs = (v != null && Number.isFinite(Number(v)) && Number(v) > 0)
++      ? Math.round(Number(v))
++      : 30;
++    return `${secs} s rest`;
+   }
+ 
+-  const parts = [];
++  const playSets = playSetsForSlide(slide);
++  if (!playSets.length) return '';
++
+   const isCircuit = !!slide.circuitRound;
+-  const setsRaw = Number.parseInt(slide.sets, 10);
+-  const repsRaw = Number.parseInt(slide.reps, 10);
+-  const holdRaw = Number.parseInt(slide.hold_seconds, 10);
+-  const hasSets = Number.isFinite(setsRaw) && setsRaw > 0;
+-  const hasReps = Number.isFinite(repsRaw) && repsRaw > 0;
+-  const hasHold = Number.isFinite(holdRaw) && holdRaw > 0;
+-  // Wave 19.4: full defaults — every exercise reads as `{sets} sets · {reps}
+-  // reps [· Ts hold]`. The earlier isometric short-circuit (suppressed reps
+-  // when only hold was captured) caused three consecutive circuit exercises
+-  // to show "30s hold", "10 reps", and "5 reps" — visibly inconsistent. Now
+-  // reps always shows (defaulting to 10 when null); hold appends when set.
+-  const sets = hasSets ? setsRaw : 3;
+-  const reps = hasReps ? repsRaw : 10;
+-
+-  if (!isCircuit) parts.push(`${sets} sets`);
+-  parts.push(`${reps} reps`);
+-  if (hasHold) parts.push(`${holdRaw}s hold`);
++
++  // Helpers for shape detection.
++  const repsList = playSets.map((s) => s.reps);
++  const weightsList = playSets.map((s) => s.weight_kg);
++  const holdsList = playSets.map((s) => s.hold_seconds);
++  const breathersList = playSets.map((s) => s.breather_seconds_after);
++
++  const repsUniform = repsList.every((r) => r === repsList[0]);
++  const weightsUniform = weightsList.every((w) => w === weightsList[0]);
++  const holdsUniform = holdsList.every((h) => h === holdsList[0]);
++  const breathersUniform = breathersList.every((b) => b === breathersList[0]);
++  const allBodyweight = weightsList.every((w) => w == null);
++
++  // Circuit slides represent ONE set per round; the round count is
++  // surfaced by the matrix. Drop the `N ×` prefix.
++  if (isCircuit) {
++    const set = playSets[0];
++    const parts = [];
++    parts.push(`${set.reps} reps`);
++    if (set.weight_kg != null) parts.push(`@ ${formatWeightKg(set.weight_kg)}`);
++    if (set.hold_seconds > 0) parts.push(`${set.hold_seconds} s hold`);
++    return parts.join(' · ');
++  }
++
++  // Mixed breathers (varied schemes that aren't reducible to a single
++  // tagline) collapse to a "varied" tail per the brief.
++  if (!breathersUniform && (!repsUniform || !weightsUniform)) {
++    return `${playSets.length} sets · varied`;
++  }
++
++  const parts = [];
++  if (repsUniform && weightsUniform) {
++    // Uniform shape — `N × R [@ W kg]`
++    let head = `${playSets.length} × ${repsList[0]}`;
++    if (!allBodyweight) head += ` @ ${formatWeightKg(weightsList[0])}`;
++    parts.push(head);
++  } else {
++    // Pyramid / varied reps or weights — emit slash-joined sequences.
++    const repsStr = repsList.join('/');
++    if (allBodyweight) {
++      parts.push(repsStr);
++    } else if (weightsUniform) {
++      parts.push(`${repsStr} @ ${formatWeightKg(weightsList[0])}`);
++    } else {
++      const weightsStr = weightsList
++        .map((w) => (w == null ? 'BW' : formatWeightKg(w).replace(' kg', '')))
++        .join('/');
++      parts.push(`${repsStr} @ ${weightsStr} kg`);
++    }
++  }
++
++  if (holdsUniform && holdsList[0] > 0) {
++    parts.push(`${holdsList[0]} s hold`);
++  } else if (!holdsUniform && holdsList.some((h) => h > 0)) {
++    parts.push('varied hold');
++  }
++
++  if (breathersUniform && breathersList[0] > 0) {
++    parts.push(`${breathersList[0]} s rest`);
++  }
+ 
+   return parts.join(' · ');
+ }
+@@ -779,15 +1246,10 @@ function buildMedia(exercise, index) {
+   }
+ 
+   if (exercise.media_type === 'video') {
+-    // Muted attribute gating:
+-    //   * exercise.include_audio === false → always muted (publish-time
+-    //     opt-out; the client never hears audio for this exercise).
+-    //   * exercise.include_audio === true + runtime isMuted=true → muted
+-    //     (Wave 3 decouple — the speaker overlay toggled the runtime flag
+-    //     without pausing playback).
+-    //   * exercise.include_audio === true + runtime isMuted=false → audio on.
+-    const shouldMute = !exercise.include_audio || isMuted;
+-    const mutedAttr = shouldMute ? 'muted' : '';
++    // v79-hardening: ALWAYS render muted to guarantee Safari autoplay.
++    // After "Start Workout" (user gesture) we programmatically unmute
++    // videos that have audio and whose isMuted flag is false.
++    const mutedAttr = 'muted';
+     const posterAttr = exercise.thumbnail_url ? `poster="${escapeHTML(exercise.thumbnail_url)}"` : '';
+     // Mute affordance — only rendered when the exercise ships with
+     // audio (no point showing a mute button on a silent clip). Tap
+@@ -795,7 +1257,9 @@ function buildMedia(exercise, index) {
+     // icon. Lives in its own overlay layer so it's clickable without
+     // competing with the card's tap-to-pause gesture (stopPropagation
+     // in toggleMuteButton).
+-    const muteButton = exercise.include_audio ? `
++    // Mute toggle always visible — the client can override the
++    // practitioner's include_audio default at any time.
++    const muteButton = `
+       <button
+         type="button"
+         class="mute-toggle"
+@@ -810,7 +1274,7 @@ function buildMedia(exercise, index) {
+           }
+         </svg>
+       </button>
+-    ` : '';
++    `;
+     // Dual-video crossfade (Wave 19.7). Two stacked <video> elements
+     // share the same source — the "active" one plays normally; ~250ms
+     // before it reaches `duration` we preroll the inactive one and swap
+@@ -837,27 +1301,27 @@ function buildMedia(exercise, index) {
+         <video
+           id="video-${index}"
+           class="video-loop-slot ${grayscaleClass}"
+-          src="${escapeHTML(resolvedUrl)}"
++          data-src="${escapeHTML(resolvedUrl)}"
+           data-treatment="${slideT}"
+           data-active="true"
+           data-loop-slot="a"
+           playsinline
+           loop
+           ${mutedAttr}
+-          preload="auto"
++          preload="none"
+           ${posterAttr}
+         ></video>
+         <video
+           id="video-${index}-b"
+           class="video-loop-slot ${grayscaleClass}"
+-          src="${escapeHTML(resolvedUrl)}"
++          data-src="${escapeHTML(resolvedUrl)}"
+           data-treatment="${slideT}"
+           data-active="false"
+           data-loop-slot="b"
+           playsinline
+           loop
+           muted
+-          preload="auto"
++          preload="none"
+           ${posterAttr}
+           aria-hidden="true"
+         ></video>
+@@ -1023,14 +1487,21 @@ function chooseMatrixSizeTier(columnCount, viewportWidth) {
+ // eslint-disable-next-line no-unused-vars
+ function pillGrammarLabel(slide) {
+   if (slide.media_type === 'rest') return '';
++  // Wave 41 — read off slide.sets[]. For a uniform scheme we surface
++  // `S|R|H`; for varied schemes we collapse to `R*` so the pill still
++  // fits in tight chrome.
++  const playSets = playSetsForSlide(slide);
++  if (!playSets.length) return '';
+   const parts = [];
+   const isCircuit = !!slide.circuitRound;
+-  const sets = Number.parseInt(slide.sets, 10);
+-  const reps = Number.parseInt(slide.reps, 10);
+-  const hold = Number.parseInt(slide.hold_seconds, 10);
+-  if (!isCircuit && Number.isFinite(sets)) parts.push(String(sets));
+-  if (Number.isFinite(reps)) parts.push(String(reps));
+-  if (Number.isFinite(hold) && hold > 0) parts.push(String(hold));
++  const repsList = playSets.map((s) => s.reps);
++  const holdsList = playSets.map((s) => s.hold_seconds);
++  const repsUniform = repsList.every((r) => r === repsList[0]);
++  const holdsUniform = holdsList.every((h) => h === holdsList[0]);
++
++  if (!isCircuit) parts.push(String(playSets.length));
++  parts.push(repsUniform ? String(repsList[0]) : `${repsList[0]}*`);
++  if (holdsUniform && holdsList[0] > 0) parts.push(String(holdsList[0]));
+   return parts.join('|');
+ }
+ 
+@@ -1281,6 +1752,11 @@ function endLongPress(commit) {
+     p.classList.remove('is-paused')
+   );
+   if (commit && target >= 0 && target !== source && target !== currentIndex) {
++    emitAnalyticsEvent('exercise_navigation_jump', null, {
++      from_slide: currentIndex,
++      to_slide: target,
++      method: 'pill',
++    });
+     jumpToSlide(target);
+   }
+ }
+@@ -1437,6 +1913,43 @@ function escapeHTML(str) {
+ function goTo(index) {
+   if (index < 0 || index >= slides.length) return;
+ 
++  // -- Wave 17 analytics: evaluate the LEAVING slide before switching. --
++  var leavingIndex = currentIndex;
++  var leavingSlide = slides[leavingIndex];
++  if (leavingSlide && isWorkoutMode && analyticsConsented === true) {
++    var viewedAt = analyticsSlideViewedAt[leavingIndex];
++    var watchedMs = viewedAt ? Date.now() - viewedAt : 0;
++    var slideDur = calculateDuration(leavingSlide) * 1000;
++    var watchedPct = slideDur > 0 ? watchedMs / slideDur : 0;
++
++    if (leavingSlide.media_type !== 'rest') {
++      if (analyticsCompletedSlides[leavingIndex]) {
++        // Already completed — navigating back counts as replay.
++        if (index === leavingIndex) { /* no-op on same-slide */ }
++      } else if (watchedPct >= 0.8 || remainingSeconds <= 0) {
++        analyticsCompletedSlides[leavingIndex] = true;
++        emitAnalyticsEvent('exercise_completed', leavingSlide.id, {
++          watched_ms: Math.round(watchedMs),
++          threshold_met: watchedPct >= 0.8,
++        });
++      } else if (watchedPct < 0.2 && watchedMs > 500) {
++        emitAnalyticsEvent('exercise_skipped', leavingSlide.id, {
++          watched_ms: Math.round(watchedMs),
++        });
++      }
++    }
++  }
++
++  // -- Wave 17 analytics: detect replay (navigating back to a completed slide). --
++  if (isWorkoutMode && analyticsConsented === true && analyticsCompletedSlides[index]) {
++    var replaySlide = slides[index];
++    if (replaySlide && replaySlide.media_type !== 'rest') {
++      emitAnalyticsEvent('exercise_replayed', replaySlide.id, {
++        from_ms: analyticsSlideViewedAt[index] ? Date.now() - analyticsSlideViewedAt[index] : 0,
++      });
++    }
++  }
++
+   // Pause any playing videos on current card
+   pauseAllVideos();
+ 
+@@ -1449,6 +1962,17 @@ function goTo(index) {
+   clearPrepTimer();
+ 
+   currentIndex = index;
++
++  // -- Wave 17 analytics: record when this slide was first viewed. --
++  if (isWorkoutMode) {
++    analyticsSlideViewedAt[index] = Date.now();
++    var activeSlide = slides[index];
++    if (activeSlide && activeSlide.media_type !== 'rest') {
++      emitAnalyticsEvent('exercise_viewed', activeSlide.id, {
++        slide_position: index,
++      });
++    }
++  }
+   updateUI();
+   // After a jump, recompute immediately so we don't wait 1s for the ticker.
+   updateTimelineBar();
+@@ -1477,6 +2001,19 @@ function goTo(index) {
+ 
+ function goNext() {
+   if (isWorkoutMode) {
++    // -- Wave 17 analytics: rest_shortened when skipping a rest slide early. --
++    if (analyticsConsented === true) {
++      var skipSlide = slides[currentIndex];
++      if (skipSlide && skipSlide.media_type === 'rest' && remainingSeconds > 0) {
++        var scheduledMs = calculateDuration(skipSlide) * 1000;
++        var viewedAt = analyticsSlideViewedAt[currentIndex];
++        var actualMs = viewedAt ? Date.now() - viewedAt : 0;
++        emitAnalyticsEvent('rest_shortened', null, {
++          scheduled_ms: Math.round(scheduledMs),
++          actual_ms: Math.round(actualMs),
++        });
++      }
++    }
+     // Stop current timer when skipping
+     clearWorkoutTimer();
+     clearPrepTimer();
+@@ -1515,12 +2052,55 @@ function clearPrepTimer() {
+   isPrepPhase = false;
+ }
+ 
++/**
++ * Lazy-load videos for slides near the current index. Videos are created
++ * with `data-src` (not `src`) and `preload="none"` to prevent Safari from
++ * buffering all 46 elements at once (which crashes WebKit on iOS).
++ *
++ * This function sets `src` from `data-src` for the current slide ± 2.
++ * Previously-loaded videos are NEVER unloaded — removing `src` from a
++ * loaded video causes stuttering when the user navigates back. The
++ * initial `preload="none"` + no `src` prevents the crash; once loaded,
++ * videos stay in memory.
++ */
++function lazyLoadNearbyVideos(centerIdx) {
++  if (!$cardTrack) return;
++  const WINDOW = 2; // load current ± 2 slides
++  $cardTrack.querySelectorAll('video[data-src]').forEach((v) => {
++    const card = v.closest('.exercise-card');
++    if (!card) return;
++    const idx = Number(card.getAttribute('data-index'));
++    if (!Number.isFinite(idx)) return;
++    const near = Math.abs(idx - centerIdx) <= WINDOW;
++    const hasSrc = v.hasAttribute('src') && v.getAttribute('src');
++    if (near && !hasSrc) {
++      v.setAttribute('src', v.getAttribute('data-src'));
++      v.preload = 'auto';
++      v.load();
++    }
++    // Do NOT unload distant videos — causes stuttering on back-navigation.
++  });
++}
++
+ function autoPlayCurrentVideo() {
++  lazyLoadNearbyVideos(currentIndex);
+   const currentVideo = getActiveVideoForSlide(currentIndex);
+   if (!currentVideo) return;
+-  currentVideo.play().catch((err) => {
+-    console.warn('video autoplay blocked:', err);
+-  });
++  // If the video has data, play immediately. If not (just lazy-loaded),
++  // wait for `canplay` before calling play(). Prevents the silent
++  // rejection that Safari produces when play() is called on an empty source.
++  if (currentVideo.readyState >= 2) { // HAVE_CURRENT_DATA
++    currentVideo.play().catch((err) => {
++      console.warn('video autoplay blocked:', err);
++    });
++  } else {
++    currentVideo.addEventListener('canplay', function onCanPlay() {
++      currentVideo.removeEventListener('canplay', onCanPlay);
++      currentVideo.play().catch((err) => {
++        console.warn('video autoplay blocked:', err);
++      });
++    });
++  }
+   // Wave 19.7 — install the crossfade + rep-tick detector for this slide.
+   // No-op if it's already armed, a photo/rest slide, or shorter than the
+   // crossfade-min threshold (handler falls back to native loop in that
+@@ -1753,16 +2333,26 @@ function paintActiveRepBlock() {
+   // elapsed proportion of the set phase, not video loop count. Same
+   // logic for photos and videos; active block doubles as a per-rep
+   // progress bar via `activeFillPct`.
++  // Wave 41 — read reps from the active set object so pyramids /
++  // varied breathers paint correctly.
+   let repsInSet = 0;
+   let activeFillPct = 0;
++  const playSetsActive = playSetsForSlide(slide);
+   if (isWorkoutMode && setPhase === 'set') {
+-    const totalReps = slide.reps || 0;
+-    const perSet = calculatePerSetSeconds(slide);
+-    if (totalReps > 0 && perSet > 0) {
++    const activeSet = playSetsActive[Math.min(currentSetIndex, playSetsActive.length - 1)];
++    const totalReps = (activeSet && activeSet.reps) || 0;
++    const perSet = calculatePerSetSeconds(activeSet, slide);
++    // The breather is baked into perSet; subtract it for the rep-fill
++    // window so the active rep block reaches 100% at "last rep" and
++    // the breather plays its own sage block.
++    const breatherForActive = activeSet ? (activeSet.breather_seconds_after || 0) : 0;
++    const physicalSet = Math.max(1, perSet - breatherForActive);
++    if (totalReps > 0 && physicalSet > 0) {
+       const elapsedInSet = Math.max(0, perSet - setPhaseRemaining);
+-      const perRep = perSet / totalReps;
+-      repsInSet = Math.min(totalReps, Math.floor(elapsedInSet / perRep));
+-      const intraRep = elapsedInSet - (repsInSet * perRep);
++      const elapsedInPhysical = Math.min(physicalSet, elapsedInSet);
++      const perRep = physicalSet / totalReps;
++      repsInSet = Math.min(totalReps, Math.floor(elapsedInPhysical / perRep));
++      const intraRep = elapsedInPhysical - (repsInSet * perRep);
+       activeFillPct = Math.max(0, Math.min(100, (intraRep / perRep) * 100));
+     }
+   }
+@@ -2044,126 +2634,175 @@ function onKeyDown(e) {
+ // ============================================================
+ 
+ /**
+- * Milestone Q — return the practitioner-configured inter-set rest
+- * ("Post Rep Breather") for a slide, clamped to 0 for null values.
+- * Legacy rows (null) compute WITHOUT any inter-set rest — this is a
+- * deliberate behaviour change on re-publish, acceptable per the brief.
+- * The 30s REST_BETWEEN_SETS baseline is retired.
++ * Wave 41 — return the per-rep video duration in seconds for a given
++ * slide. Photos default to SECONDS_PER_REP. Videos derive from
++ * `video_duration_ms / video_reps_per_loop` (legacy null reps_per_loop
++ * treated as 1 — preserves pre-Wave-24 timing on old plans).
+  */
+-function getInterSetRestSeconds(slide) {
+-  const v = slide.inter_set_rest_seconds;
+-  if (v === null || v === undefined) return 0;
+-  return Math.max(0, Number(v) | 0);
++function perRepSecondsForSlide(slide) {
++  if (!slide) return SECONDS_PER_REP;
++  if (slide.media_type === 'video') {
++    const videoDurMs = slide.video_duration_ms || 0;
++    const videoReps = slide.video_reps_per_loop || 1;
++    if (videoDurMs > 0 && videoReps > 0) {
++      return (videoDurMs / 1000) / videoReps;
++    }
++  }
++  return SECONDS_PER_REP;
+ }
+ 
+ /**
+- * Wave 21 follow-up (Carl 2026-04-24): for slides that are part of a
+- * circuit, the per-slide structure is "do {reps} reps of THIS exercise
+- * once, then advance to the next circuit member." There is no concept
+- * of multiple sets within a single circuit slide — the circuit cycles
+- * (3 rounds, etc.) are already unrolled by `unrollExercises()` into
+- * separate slides. So a slide tagged with `circuitRound` is always a
+- * 1-set slide regardless of what the practitioner set on `slide.sets`.
+- *
+- * Standalone (non-circuit) slides honour the practitioner's `sets`
+- * field, defaulting to 1 when null/0.
++ * Wave 41 — coerce a per-set entry to safe defaults. Used by
++ * playSetsForSlide() and the rep-stack rendering, both of which need
++ * to defend against unexpected nulls (e.g. a circuit slide whose
++ * `sets[]` came back empty from the server).
+  */
+-function effectiveSetsForSlide(slide) {
+-  if (!slide) return 1;
+-  if (slide.circuitRound) return 1;
+-  return Math.max(1, slide.sets || 1);
++function _coerceSet(rawSet) {
++  if (!rawSet) {
++    return { reps: 10, hold_seconds: 0, weight_kg: null, breather_seconds_after: 0 };
++  }
++  return {
++    reps: Math.max(1, Number(rawSet.reps) || 10),
++    hold_seconds: Math.max(0, Number(rawSet.hold_seconds) || 0),
++    weight_kg: rawSet.weight_kg == null ? null : Number(rawSet.weight_kg),
++    breather_seconds_after: Math.max(0, Number(rawSet.breather_seconds_after) || 0),
++  };
+ }
+ 
+ /**
+- * Per-set duration in seconds. Exposed as a helper so the set/rest
+- * state machine can derive set boundaries consistently with the total
+- * exercise duration.
+- *
+- * Wave 24 derivation (single source of truth, replaces the manual
+- * `custom_duration_seconds` override that the practitioner UI used to
+- * expose):
+- *
+- *   video_reps = slide.video_reps_per_loop ?? 1   // null = legacy 1-rep
+- *   target_reps = slide.reps || 10
+- *   video_dur_s = (slide.video_duration_ms || 0) / 1000
++ * Wave 41 — return the actual sets[] this slide will play, after
++ * applying circuit-cycle expansion / trimming.
+  *
+- *   if (video_dur_s > 0 && video_reps > 0):
+- *     per_rep = video_dur_s / video_reps
+- *     per_set = target_reps × per_rep + (slide.hold_seconds || 0)
+- *   else if (slide.custom_duration_seconds):
+- *     // legacy fallback only — pre-Wave-24 plans persisted a manual
+- *     // override before the field was retired from the UI. We honour
+- *     // it on read so old plans keep playing at their old timing.
+- *     per_set = total / sets   (clamped to 1)
+- *   else:
+- *     // photos + ancient legacy with no video probe + no override
+- *     per_set = target_reps × SECONDS_PER_REP + hold
++ * Standalone (non-circuit) slides: just slide.sets[] verbatim.
+  *
+- * The fractional-loop case (target_reps not a multiple of video_reps,
+- * e.g. 10 target / 3 in video → per_rep = 1/3 of video) is handled
+- * naturally: per_set covers the wall-clock budget the slide should
+- * play for; the video element loops itself across the runway and the
+- * slide advances when the wall-clock budget elapses. No mid-loop
+- * fractional pause logic — Carl's "duration is truth" rule from
+- * earlier today still applies.
++ * Circuit slides (each round is a separate slide via unrollExercises):
++ *   - The slide represents ONE round of one exercise inside the
++ *     circuit. We only play ONE set on this slide, picked from the
++ *     slide's authored `sets[]`:
++ *     • round index N maps to `sets[N - 1]` when present
++ *     • round index N maps to `sets[last]` when N > sets.length
++ *       (replay the final set on every extra round)
++ *   - Trimming is implicit: if cycles < sets.length, the unroller
++ *     never produces those rounds, so they never reach the player.
+  *
+- * Mirror in mobile: `ExerciseCapture.estimatedDurationSeconds` in
+- * app/lib/models/exercise_capture.dart uses the same derivation.
++ * Always returns at least one set (synthesises a single-set fallback
++ * when slide.sets[] is empty — protects against legacy / partial
++ * data without crashing the timer).
+  */
+-function calculatePerSetSeconds(slide) {
+-  const targetReps = slide.reps || 10;
+-  const holdPerSet = slide.hold_seconds || 0;
+-  const videoDurMs = slide.video_duration_ms || 0;
+-  const videoReps = slide.video_reps_per_loop || 1;
+-
+-  if (videoDurMs > 0 && videoReps > 0) {
+-    const perRep = (videoDurMs / 1000) / videoReps;
+-    return Math.max(1, Math.round((targetReps * perRep) + holdPerSet));
++function playSetsForSlide(slide) {
++  if (!slide) return [_coerceSet(null)];
++  const raw = Array.isArray(slide.sets) ? slide.sets : [];
++
++  if (slide.circuitRound) {
++    if (raw.length === 0) return [_coerceSet(null)];
++    const idx = Math.min(slide.circuitRound - 1, raw.length - 1);
++    return [_coerceSet(raw[idx])];
+   }
+ 
+-  // Legacy fallback path — pre-Wave-24 plans that captured a manual
+-  // override before the UI was retired. Same arithmetic as before.
+-  if (slide.custom_duration_seconds) {
+-    const sets = effectiveSetsForSlide(slide);
+-    if (sets <= 1) return slide.custom_duration_seconds;
+-    return Math.max(1, Math.floor(slide.custom_duration_seconds / sets));
+-  }
++  if (raw.length === 0) return [_coerceSet(null)];
++  return raw.map(_coerceSet);
++}
+ 
+-  return (targetReps * SECONDS_PER_REP) + holdPerSet;
++/**
++ * Backwards-compat helper retained for call sites that just need the
++ * count (matrix sizing, rep-stack key, jump math). Uses
++ * playSetsForSlide() for circuit-aware truth.
++ */
++function effectiveSetsForSlide(slide) {
++  if (!slide) return 1;
++  return playSetsForSlide(slide).length;
+ }
+ 
+ /**
+- * Calculate the total duration in seconds for an exercise slide.
++ * Wave 41 — per-set duration in seconds for one entry of slide.sets[].
++ *
++ *   per_rep = perRepSecondsForSlide(slide)
++ *   per_set = (set.reps × per_rep)
++ *           + (set.reps × set.hold_seconds)   // hold every rep
++ *           + set.breather_seconds_after
+  *
+- * Wave 21 math (trailing rest):
+- *   exercise_total = sets × per_set
+- *                  + sets × COALESCE(inter_set_rest_seconds, 0)
++ * The set's trailing breather is BAKED IN to the per-set total —
++ * calculateDuration() sums these directly without re-adding rest. The
++ * old `inter_set_rest_seconds` × N formula is gone.
++ */
++function calculatePerSetSeconds(setOrSlide, maybeSlide) {
++  // Two-arg signature: (set, slide) — preferred. Single-arg legacy
++  // signature: (slide) — maps to the currently-active set on that
++  // slide. The single-arg path covers ~10 call sites that have always
++  // assumed uniform-sets timing; we honour their ask by reading the
++  // active set off the global state machine.
++  let set;
++  let slide;
++  if (
++    setOrSlide
++    && typeof setOrSlide === 'object'
++    && 'media_type' in setOrSlide
++    && !('breather_seconds_after' in setOrSlide)
++  ) {
++    slide = setOrSlide;
++    const playSets = playSetsForSlide(slide);
++    const activeIdx = Math.max(0, Math.min(currentSetIndex || 0, playSets.length - 1));
++    set = playSets[activeIdx];
++  } else {
++    set = setOrSlide;
++    slide = maybeSlide;
++  }
++
++  const perRep = perRepSecondsForSlide(slide);
++  const reps = Math.max(1, (set && set.reps) || 1);
++  const hold = Math.max(0, (set && set.hold_seconds) || 0);
++  const breather = Math.max(0, (set && set.breather_seconds_after) || 0);
++  // Hold seconds historically applied per-rep (an isometric beat at
++  // each rep apex). Keep that contract on the per-set total; the
++  // brief's formula `(per_rep × reps) + (hold × reps) + breather`
++  // matches.
++  const phys = (reps * perRep) + (reps * hold);
++  return Math.max(1, Math.round(phys + breather));
++}
++
++/**
++ * Wave 41 — total duration in seconds for an exercise slide.
+  *
+- * Every set is followed by a rest — the trailing rest after the last
+- * set is the "you're done, breathe before the next exercise" cue.
++ * Rest slides: `slide.rest_seconds` (with sensible 30s fallback when
++ * the value is missing — protects against partial migration data).
+  *
+- * Wave 24 — `per_set` is the new derivation in
+- * [calculatePerSetSeconds] (videoDuration / videoRepsPerLoop). The
+- * legacy `custom_duration_seconds` branch lives on inside
+- * `calculatePerSetSeconds` for pre-Wave-24 plans, so this top-level
+- * function no longer special-cases it: it always goes through
+- * per_set × sets + restTotal. Same total either way for legacy plans
+- * (custom_duration_seconds historically stored the per-set TOTAL
+- * across reps; the inner branch divides by sets to get per_set, which
+- * we then multiply back here — algebra holds).
++ * Exercise slides: sum of per-set durations from playSetsForSlide().
++ * Each per-set total already includes its own
++ * `breather_seconds_after`, so no extra rest math at this layer.
+  */
+ function calculateDuration(slide) {
+   if (slide.media_type === 'rest') {
+-    return slide.hold_seconds || slide.custom_duration_seconds || 30;
++    const v = slide.rest_seconds;
++    if (v == null || !Number.isFinite(Number(v)) || Number(v) <= 0) return 30;
++    return Math.max(1, Math.round(Number(v)));
+   }
+ 
+-  // Circuits are always 1 set per slide — see effectiveSetsForSlide.
+-  const sets = effectiveSetsForSlide(slide);
+-  const breather = getInterSetRestSeconds(slide);
+-  const restTotal = sets * breather;
++  const playSets = playSetsForSlide(slide);
++  let total = 0;
++  for (const s of playSets) {
++    total += calculatePerSetSeconds(s, slide);
++  }
++  return Math.max(1, total);
++}
+ 
+-  const perSet = calculatePerSetSeconds(slide);
+-  return (perSet * sets) + restTotal;
++/**
++ * Wave 41 — compatibility shim for the small handful of call sites
++ * that still ask "what's THIS set's trailing breather?". Returns the
++ * `breather_seconds_after` on the active set, or 0 when out of range.
++ */
++function getBreatherForSet(slide, setIndex) {
++  const playSets = playSetsForSlide(slide);
++  if (setIndex < 0 || setIndex >= playSets.length) return 0;
++  return Math.max(0, playSets[setIndex].breather_seconds_after || 0);
++}
++
++/**
++ * Pre-Wave-41 helper — kept under its old name so the visibilitychange
++ * fast-forward + a couple of legacy call sites continue to compile.
++ * Returns the trailing breather of the currently-active set.
++ */
++function getInterSetRestSeconds(slide) {
++  return getBreatherForSet(slide, currentSetIndex || 0);
+ }
+ 
+ /**
+@@ -2320,6 +2959,23 @@ function startWorkout() {
+   // Hide the start button
+   $startWorkoutBtn.hidden = true;
+ 
++  // v79-hardening (HIGH 3): now inside a user gesture, apply the
++  // persisted mute preference to all videos. Renders initially muted for
++  // Safari autoplay; this call unmutes where appropriate.
++  applyMuteStateToAllVideos();
++
++  // v79-hardening (MEDIUM 2): auto-dismiss the consent banner when
++  // "Start Workout" is tapped. Treat undecided as "declined for this
++  // session" — don't persist to localStorage so it reappears next load.
++  if (analyticsConsented === null) {
++    analyticsConsented = false;
++    const consentBanner = document.getElementById('analytics-consent-banner');
++    if (consentBanner) {
++      consentBanner.classList.remove('is-visible');
++      setTimeout(function () { consentBanner.remove(); }, 400);
++    }
++  }
++
+   // Top-stack v1 — request browser fullscreen so the video fills the
+   // viewport. Must be inside the button's click gesture; the browser
+   // rejects the API call otherwise.
+@@ -2330,6 +2986,15 @@ function startWorkout() {
+     // unchanged, so manually kick off the workout phase.
+     autoPlayCurrentVideo();
+     enterWorkoutPhaseForCurrent();
++    // -- Wave 17 analytics: record the first slide as viewed since goTo()
++    // won't fire for index 0 when we're already there. --
++    analyticsSlideViewedAt[0] = Date.now();
++    if (analyticsConsented === true) {
++      var firstSlide = slides[0];
++      if (firstSlide && firstSlide.media_type !== 'rest') {
++        emitAnalyticsEvent('exercise_viewed', firstSlide.id, { slide_position: 0 });
++      }
++    }
+   } else {
+     goTo(0);
+   }
+@@ -2379,11 +3044,59 @@ function enterWorkoutPhaseForCurrent() {
+     // is the single source of truth for the rest countdown.
+     startTimer();
+   } else {
+-    // Exercise — run 15s prep runway, then startTimer()
+-    startPrepPhase();
++    // Exercise — check if video is ready. If not (lazy-loaded, still
++    // buffering), show a loading indicator and defer the prep phase
++    // until the video has data. Prevents timers running on a black/still
++    // screen.
++    var video = getActiveVideoForSlide(currentIndex);
++    if (video && video.readyState < 2) { // < HAVE_CURRENT_DATA
++      showVideoLoadingOverlay();
++      var prepFired = false;
++      var safetyTimer = null;
++      var slideAtEntry = currentIndex;
++      function fireOnce() {
++        if (prepFired || currentIndex !== slideAtEntry) return;
++        prepFired = true;
++        if (safetyTimer) clearTimeout(safetyTimer);
++        hideVideoLoadingOverlay();
++        startPrepPhase();
++      }
++      video.addEventListener('canplay', function onReady() {
++        video.removeEventListener('canplay', onReady);
++        fireOnce();
++      });
++      safetyTimer = setTimeout(fireOnce, 8000);
++    } else {
++      startPrepPhase();
++    }
+   }
+ }
+ 
++/** Overlay shown while waiting for a lazy-loaded video to buffer. */
++function showVideoLoadingOverlay() {
++  var existing = document.getElementById('video-loading-overlay');
++  if (existing) return;
++  var overlay = document.createElement('div');
++  overlay.id = 'video-loading-overlay';
++  overlay.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,17,23,0.7);z-index:9999;';
++  overlay.innerHTML = '<div style="text-align:center;color:#F0F0F5;font-family:Inter,sans-serif;">' +
++    '<div style="width:32px;height:32px;border:3px solid rgba(255,107,53,0.3);border-top-color:#FF6B35;border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;"></div>' +
++    '<div style="font-size:13px;opacity:0.7;">Loading video\u2026</div></div>';
++  // Add keyframe if not already present
++  if (!document.getElementById('video-loading-spin')) {
++    var style = document.createElement('style');
++    style.id = 'video-loading-spin';
++    style.textContent = '@keyframes spin{to{transform:rotate(360deg)}}';
++    document.head.appendChild(style);
++  }
++  document.body.appendChild(overlay);
++}
++
++function hideVideoLoadingOverlay() {
++  var el = document.getElementById('video-loading-overlay');
++  if (el) el.remove();
++}
++
+ /**
+  * Milestone Q — reset the set/rest state machine to the first set of
+  * the active slide. Called whenever a new slide becomes active
+@@ -2401,11 +3114,17 @@ function beginSetMachineForCurrent() {
+     return;
+   }
+   currentSetIndex = 0;
+-  // Circuits are always 1 set per slide — see effectiveSetsForSlide.
+-  totalSetsForSlide = effectiveSetsForSlide(slide);
++  // Wave 41 — circuit slides resolve to 1 set (one round = one set
++  // chosen from the authored sets[]). Standalone slides play every
++  // authored set in order. playSetsForSlide() handles both.
++  const playSets = playSetsForSlide(slide);
++  totalSetsForSlide = playSets.length;
+   setPhase = 'set';
+-  setPhaseRemaining = calculatePerSetSeconds(slide);
+-  interSetRestForSlide = getInterSetRestSeconds(slide);
++  setPhaseRemaining = calculatePerSetSeconds(playSets[0], slide);
++  // The breather is per-set; cache the FIRST set's breather here for
++  // legacy consumers that still read `interSetRestForSlide`. Phase
++  // transitions refresh this from the active set.
++  interSetRestForSlide = playSets[0].breather_seconds_after || 0;
+ }
+ 
+ /**
+@@ -2570,18 +3289,23 @@ function isRestSlide() {
+  * advances to the next slide.
+  */
+ function advanceSetPhase() {
++  // Wave 41 — read breather + next-set duration off the active set
++  // object so pyramid / varied schemes flow correctly. The single
++  // cached `interSetRestForSlide` is updated alongside for legacy
++  // consumers (rest-fill paint, viz-change fast-forward).
++  const slide = slides[currentIndex];
++  const playSets = playSetsForSlide(slide);
++
+   if (setPhase === 'set') {
+-    // Wave 21 — every set (INCLUDING the last) is now followed by a
+-    // rest if the practitioner configured one. The trailing rest gives
+-    // the client a "you're done, breathe" cue before the slide
+-    // advances. Duration math (calculateDuration) was updated to add
+-    // the trailing rest's seconds, so remainingSeconds won't drop to 0
+-    // at the end of the last set anymore — it's the trailing rest's
+-    // tick that drives the slide-complete transition.
+-    if (interSetRestForSlide > 0) {
++    // Every set (INCLUDING the last) is followed by its own
++    // breather_seconds_after when > 0. The trailing rest gives the
++    // client a "you're done, breathe" cue before the slide advances.
++    const activeBreather = getBreatherForSet(slide, currentSetIndex);
++    if (activeBreather > 0) {
+       // Enter breather. Pause the video at its current frame (no reset).
+       setPhase = 'rest';
+-      setPhaseRemaining = interSetRestForSlide;
++      setPhaseRemaining = activeBreather;
++      interSetRestForSlide = activeBreather;
+       pauseActiveVideoForBreather();
+     } else {
+       // No breather — skip straight to the next set, keep the video
+@@ -2591,7 +3315,9 @@ function advanceSetPhase() {
+       if (isLastSet) return;
+       currentSetIndex++;
+       setPhase = 'set';
+-      setPhaseRemaining = calculatePerSetSeconds(slides[currentIndex]);
++      const nextSet = playSets[currentSetIndex];
++      setPhaseRemaining = calculatePerSetSeconds(nextSet, slide);
++      interSetRestForSlide = nextSet.breather_seconds_after || 0;
+     }
+   } else {
+     // rest → next set. Bump set index, resume video. Trailing rest
+@@ -2600,7 +3326,9 @@ function advanceSetPhase() {
+     if (isLastSet) return;
+     currentSetIndex++;
+     setPhase = 'set';
+-    setPhaseRemaining = calculatePerSetSeconds(slides[currentIndex]);
++    const nextSet = playSets[currentSetIndex];
++    setPhaseRemaining = calculatePerSetSeconds(nextSet, slide);
++    interSetRestForSlide = nextSet.breather_seconds_after || 0;
+     resumeActiveVideoAfterBreather();
+   }
+   updateRepStack();
+@@ -2642,6 +3370,37 @@ function resumeActiveVideoAfterBreather() {
+ function onTimerComplete() {
+   hideTimerDisplay();
+ 
++  // -- Wave 17 analytics: mark completed slide + detect rest_extended. --
++  if (analyticsConsented === true) {
++    var completingSlide = slides[currentIndex];
++    if (completingSlide) {
++      if (completingSlide.media_type === 'rest') {
++        // Check if rest ran past its scheduled time.
++        var viewedAt = analyticsSlideViewedAt[currentIndex];
++        var actualMs = viewedAt ? Date.now() - viewedAt : 0;
++        var scheduledMs = calculateDuration(completingSlide) * 1000;
++        if (actualMs > scheduledMs + 1500) {
++          // User let rest extend past schedule (>1.5s tolerance for timer drift).
++          emitAnalyticsEvent('rest_extended', null, {
++            scheduled_ms: Math.round(scheduledMs),
++            actual_ms: Math.round(actualMs),
++          });
++        }
++      } else {
++        // Exercise timer completed — mark as completed.
++        if (!analyticsCompletedSlides[currentIndex]) {
++          analyticsCompletedSlides[currentIndex] = true;
++          var viewedAtEx = analyticsSlideViewedAt[currentIndex];
++          var watchedMs = viewedAtEx ? Date.now() - viewedAtEx : 0;
++          emitAnalyticsEvent('exercise_completed', completingSlide.id, {
++            watched_ms: Math.round(watchedMs),
++            threshold_met: true,
++          });
++        }
++      }
++    }
++  }
++
+   const nextIndex = currentIndex + 1;
+   if (nextIndex >= slides.length) {
+     finishWorkout();
+@@ -2658,6 +3417,19 @@ function onTimerComplete() {
+  */
+ function pauseTimer() {
+   if (!isTimerRunning) return;
++
++  // -- Wave 17 analytics: pause_tapped --
++  if (analyticsConsented === true) {
++    var activeSlide = slides[currentIndex];
++    var viewedAt = analyticsSlideViewedAt[currentIndex];
++    var elapsedMs = viewedAt ? Date.now() - viewedAt : 0;
++    emitAnalyticsEvent('pause_tapped', activeSlide ? activeSlide.id : null, {
++      elapsed_ms: Math.round(elapsedMs),
++    });
++  }
++  // Track when the pause started so resume can compute pause_duration_ms.
++  pauseStartedAt = Date.now();
++
+   isTimerRunning = false;
+   clearWorkoutTimer();
+   // Keep the video in sync so it doesn't keep playing while the timer is paused.
+@@ -2678,6 +3450,17 @@ function pauseTimer() {
+  */
+ function resumeTimer() {
+   if (isTimerRunning) return;
++
++  // -- Wave 17 analytics: resume_tapped --
++  if (analyticsConsented === true) {
++    var pauseDur = pauseStartedAt ? Date.now() - pauseStartedAt : 0;
++    var activeSlide = slides[currentIndex];
++    emitAnalyticsEvent('resume_tapped', activeSlide ? activeSlide.id : null, {
++      pause_duration_ms: Math.round(pauseDur),
++    });
++  }
++  pauseStartedAt = null;
++
+   isTimerRunning = true;
+   workoutTimer = setInterval(onTimerTick, 1000);
+   // Resume video playback alongside the timer — BUT ONLY if we're in a
+@@ -2750,18 +3533,10 @@ function handleMediaTap(e) {
+  */
+ function toggleMute() {
+   isMuted = !isMuted;
++  try { localStorage.setItem('homefit-muted', isMuted ? 'true' : 'false'); } catch (_) {}
+   const videos = $cardTrack ? $cardTrack.querySelectorAll('video') : [];
+   videos.forEach((video) => {
+-    // include_audio is encoded on the slide, not the <video> element;
+-    // pull it back through the card wrapper's data-media-index.
+-    const card = video.closest('.exercise-card');
+-    const idx = card ? Number(card.getAttribute('data-index')) : NaN;
+-    const slide = Number.isFinite(idx) ? slides[idx] : null;
+-    if (!slide || !slide.include_audio) {
+-      // Publish-time muted — leave it muted regardless.
+-      video.muted = true;
+-      return;
+-    }
++    // Client can always override — no include_audio gate.
+     video.muted = isMuted;
+   });
+   // Redraw every visible mute button (glyph + a11y state).
+@@ -2779,6 +3554,20 @@ function toggleMute() {
+   });
+ }
+ 
++/**
++ * v79-hardening: apply current isMuted state to all live <video>
++ * elements. Called from startWorkout() (which runs inside a user gesture
++ * so Safari allows unmuting) and from toggleMute(). Separated from
++ * toggleMute so we can apply without flipping the flag.
++ */
++function applyMuteStateToAllVideos() {
++  const videos = $cardTrack ? $cardTrack.querySelectorAll('video') : [];
++  videos.forEach((video) => {
++    // Client can always override — no include_audio gate.
++    video.muted = isMuted;
++  });
++}
++
+ // ============================================================
+ // Settings popover — per-device playback preferences
+ // ============================================================
+@@ -2895,13 +3684,23 @@ function rebindVideoSources() {
+     // override. Keep the data-attribute + grayscale CSS class in sync with
+     // the live treatment so a forced-B&W slide actually goes greyscale even
+     // when the underlying URL didn't change.
++    // Always update data-src so lazy-loading picks up the new URL.
++    videoEl.setAttribute('data-src', nextUrl);
++    const prevTreatment = videoEl.getAttribute('data-treatment') || 'line';
+     videoEl.setAttribute('data-treatment', slideT);
+     videoEl.classList.toggle('is-grayscale', slideT === 'bw');
+-    // getAttribute is the raw attribute text; videoEl.src is the
+-    // resolved absolute URL (prefixed with the origin). Compare via
+-    // the attribute for a stable check.
++
+     const currentAttr = videoEl.getAttribute('src');
+-    if (currentAttr === nextUrl) return;
++    if (!currentAttr) return; // not lazy-loaded yet
++
++    // Compare file PATHS (strip ?token= signed URL params). If the
++    // path is identical, the treatment change is CSS-only (e.g. B&W ↔
++    // Original = same raw file, just grayscale filter toggle). If paths
++    // differ, the actual video file changed (line ↔ raw, segmented ↔
++    // non-segmented) and we need a src swap.
++    var currentPath = currentAttr.split('?')[0];
++    var nextPath = nextUrl.split('?')[0];
++    if (currentPath === nextPath) return; // same file, CSS handles it
+ 
+     const isActive = idx === currentIndex;
+     const wasPlaying = isActive && !videoEl.paused && !videoEl.ended;
+@@ -3000,6 +3799,17 @@ function paintTreatmentOverride() {
+ function applyClientTreatmentOverride(next) {
+   if (!next || VALID_OVERRIDES.indexOf(next) === -1) return;
+   if (next === clientTreatmentOverride) return;
++  // -- Wave 17 analytics: treatment_switched --
++  if (analyticsConsented === true) {
++    var activeSlide = slides[currentIndex];
++    // Map internal keys to wire values for the event payload.
++    var fromWire = clientTreatmentOverride === 'bw' ? 'grayscale' : clientTreatmentOverride;
++    var toWire = next === 'bw' ? 'grayscale' : next;
++    emitAnalyticsEvent('treatment_switched', activeSlide ? activeSlide.id : null, {
++      from: fromWire,
++      to: toWire,
++    });
++  }
+   clientTreatmentOverride = next;
+   const planId = (plan && plan.id) || getPlanIdFromURL();
+   writeClientTreatmentOverride(planId, clientTreatmentOverride);
+@@ -3169,22 +3979,19 @@ function updateRepStack() {
+   if (!$repStack || !$repStackColumn || !$repStackLabels) return;
+   const slide = slides[currentIndex];
+ 
+-  // Carl 2026-04-24:
+-  //   * Circuits are 1 set/slide — multiple sets only exist for standalone
+-  //     exercises. The unroll already gives each circuit member its own
+-  //     slide per round; treating them as 3-set inside ALSO would
+-  //     triple-count.
+-  //   * Photos still have reps + sets and benefit from the stack — only
+-  //     hide when there's literally nothing to count (sets==1 + reps==1).
+-  //   * Rest slides have their own countdown overlay; never render here.
+-  const slideSets = effectiveSetsForSlide(slide);
+-  const slideBreather = slide ? getInterSetRestSeconds(slide) : 0;
+-  const slideReps = slide && slide.reps && slide.reps > 0 ? slide.reps : 0;
++  // Wave 41 — slide.sets[] is the source of truth. Standalone slides
++  // play every authored set; circuit slides resolve to one set per
++  // round (handled in playSetsForSlide).
++  const playSets = slide && slide.media_type !== 'rest'
++    ? playSetsForSlide(slide)
++    : [];
++  const totalRepsAll = playSets.reduce((acc, s) => acc + (s.reps || 0), 0);
+ 
+   const eligible = !!slide
+     && slide.media_type !== 'rest'
+-    && slideReps > 0
+-    && !(slideSets === 1 && slideReps === 1);
++    && playSets.length > 0
++    && totalRepsAll > 0
++    && !(playSets.length === 1 && playSets[0].reps === 1);
+   $repStack.hidden = !eligible;
+   // Carl 2026-04-24: toggle a class on the card-viewport so CSS can
+   // shift the prev chevron out of the stack's tap zone. JS-driven
+@@ -3199,10 +4006,13 @@ function updateRepStack() {
+     return;
+   }
+ 
+-  // Skeleton key — when unchanged, skip the innerHTML rebuild and just
+-  // repaint fills. Rebuilding every tick would interrupt the 200ms
+-  // ease-in fill animation on the active rep block.
+-  const key = `${currentIndex}|${slideSets}|${slideReps}|${slideBreather}`;
++  // Skeleton key — encode the per-set shape so a structural change
++  // (added/removed set, weight change, breather toggle) triggers a
++  // rebuild. Same-shape reruns hit the fast path and just repaint.
++  const setSig = playSets
++    .map((s) => `${s.reps}-${s.hold_seconds}-${s.weight_kg ?? 'BW'}-${s.breather_seconds_after}`)
++    .join(',');
++  const key = `${currentIndex}|${setSig}`;
+   const oldKey = $repStack.getAttribute('data-stack-key');
+   if (oldKey === key) {
+     paintActiveRepBlock();
+@@ -3248,14 +4058,31 @@ function updateRepStack() {
+   if ($repStack.dataset.draining) return;
+   $repStack.setAttribute('data-stack-key', key);
+ 
+-  // Build sections — interleave set + rest. Wave 21 spec: every set is
+-  // followed by a rest block, INCLUDING the last set ("you're done,
+-  // breathe" cue). Skip the trailing rest only when breather is 0.
++  // Wave 41 — interleave per-set + per-set breather. The trailing
++  // rest after the FINAL set carries an "End of exercise" marker
++  // instead of an upcoming-weight chip.
+   const sections = [];
+-  for (let i = 0; i < slideSets; i++) {
+-    sections.push({ kind: 'set', index: i, reps: slideReps });
+-    if (slideBreather > 0) {
+-      sections.push({ kind: 'rest', index: i, total: slideBreather });
++  for (let i = 0; i < playSets.length; i++) {
++    const set = playSets[i];
++    sections.push({
++      kind: 'set',
++      index: i,
++      reps: set.reps,
++      hold_seconds: set.hold_seconds,
++      weight_kg: set.weight_kg,
++      isFirst: i === 0,
++      prevWeight: i > 0 ? playSets[i - 1].weight_kg : null,
++    });
++    if (set.breather_seconds_after > 0) {
++      const isLast = i === playSets.length - 1;
++      sections.push({
++        kind: 'rest',
++        index: i,
++        total: set.breather_seconds_after,
++        nextWeight: isLast ? null : playSets[i + 1].weight_kg,
++        prevWeight: set.weight_kg,
++        isFinal: isLast,
++      });
+     }
+   }
+ 
+@@ -3271,22 +4098,45 @@ function updateRepStack() {
+           <div class="rep-stack-block-fill"></div>
+         </div>`);
+       }
++      const chip = renderWeightChipHtml({
++        weightKg: sec.weight_kg,
++        urgent: sec.isFirst || (sec.weight_kg !== sec.prevWeight),
++        leadGlyph: sec.isFirst
++          ? (sec.weight_kg != null ? 'bolt' : null)
++          : (sec.weight_kg !== sec.prevWeight && sec.weight_kg != null ? 'bolt' : null),
++      });
++      const holdLabel = sec.hold_seconds > 0
++        ? `<div class="rep-stack-set-hold">${sec.hold_seconds} s hold</div>`
++        : '';
+       return `<div class="rep-stack-section rep-stack-section--set"
+                    data-set-index="${sec.index}"
+                    style="--rep-stack-section-grow: ${sec.reps};">
+-                ${blocks.join('')}
++                <div class="rep-stack-section-blocks">${blocks.join('')}</div>
++                <div class="rep-stack-section-aside">${chip}${holdLabel}</div>
+               </div>`;
+     }
+-    // Rest section — single sage block, same physical size as ONE
+-    // rep block (Carl 2026-04-24). Section grows by 1 (matching one
+-    // rep within its set) so a 10-rep set renders as 11 equally
+-    // sized blocks. Colour carries the category signal, not size.
++    // Rest section — sage divider plus a forward-look chip (next
++    // set's weight) OR an "End of exercise" marker on the final
++    // breather. Per Wave 41 spec the rest pill itself has NO text.
++    const aside = sec.isFinal
++      ? `<span class="end-marker">
++           <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l3 3 5-7"/></svg>
++           End of exercise
++         </span>`
++      : renderWeightChipHtml({
++          weightKg: sec.nextWeight,
++          urgent: sec.nextWeight !== sec.prevWeight,
++          leadGlyph: sec.nextWeight !== sec.prevWeight && sec.nextWeight != null ? 'bolt' : null,
++        });
+     return `<div class="rep-stack-section rep-stack-section--rest"
+                  data-rest-index="${sec.index}"
+                  style="flex: 1 1 0;">
+-              <div class="rep-stack-block rep-stack-block--rest" data-rest-index="${sec.index}">
+-                <div class="rep-stack-block-fill"></div>
++              <div class="rep-stack-section-blocks">
++                <div class="rep-stack-block rep-stack-block--rest" data-rest-index="${sec.index}">
++                  <div class="rep-stack-block-fill"></div>
++                </div>
+               </div>
++              <div class="rep-stack-section-aside">${aside}</div>
+             </div>`;
+   }).join('');
+   $repStackColumn.innerHTML = colHtml;
+@@ -3308,6 +4158,38 @@ function updateRepStack() {
+   paintRestFill();
+ }
+ 
++/**
++ * Wave 41 — render the floating weight chip alongside a set group or
++ * rest divider. Bodyweight (null kg) renders as a muted "Bodyweight"
++ * chip with no urgent styling. The `urgent` flag adds the brand-tint
++ * background; `leadGlyph` adds a coral bolt before the value.
++ */
++function renderWeightChipHtml({ weightKg, urgent, leadGlyph }) {
++  const isBodyweight = weightKg == null;
++  const classes = ['weight-chip'];
++  if (isBodyweight) classes.push('weight-chip--bodyweight');
++  if (urgent && !isBodyweight) classes.push('weight-chip--up');
++  const glyph = leadGlyph === 'bolt' ? '<span class="weight-chip-bolt" aria-hidden="true">⚡</span>' : '';
++  const label = isBodyweight ? 'Bodyweight' : formatWeightKg(weightKg);
++  return `<span class="${classes.join(' ')}">${glyph}${label}</span>`;
++}
++
++/**
++ * Wave 41 — format a kg value: integer like "15 kg", non-integer
++ * rounded to one decimal like "12.5 kg".
++ */
++function formatWeightKg(kg) {
++  if (kg == null) return 'Bodyweight';
++  const n = Number(kg);
++  if (!Number.isFinite(n)) return 'Bodyweight';
++  if (Number.isInteger(n)) return `${n} kg`;
++  // One decimal — strip a trailing .0 if Number.isInteger missed it
++  // (e.g. 12.5 → "12.5", 15.0 → "15") to keep the typography tight.
++  const rounded = Math.round(n * 10) / 10;
++  if (Number.isInteger(rounded)) return `${rounded} kg`;
++  return `${rounded.toFixed(1)} kg`;
++}
++
+ /**
+  * Wave 21 — paint the rest-block fill bottom-up over its duration.
+  * Time-based (linear over `interSetRestForSlide` seconds). Driven by
+@@ -3320,11 +4202,17 @@ function paintRestFill() {
+   if (!slide || slide.media_type === 'rest') return;
+   const restBlocks = $repStackColumn.querySelectorAll('.rep-stack-block--rest');
+   if (!restBlocks.length) return;
+-  const total = Math.max(1, interSetRestForSlide || getInterSetRestSeconds(slide));
++  // Wave 41 — each rest block reads its OWN duration off the
++  // matching set's breather_seconds_after. Prior rests show as fully
++  // filled; the active rest fills proportionally; future rests stay
++  // empty.
++  const playSets = playSetsForSlide(slide);
+   restBlocks.forEach((block) => {
+     const restIdx = parseInt(block.getAttribute('data-rest-index'), 10);
+     const fill = block.querySelector('.rep-stack-block-fill');
+     if (Number.isNaN(restIdx) || !fill) return;
++    const setForBlock = playSets[restIdx];
++    const totalForBlock = Math.max(1, (setForBlock && setForBlock.breather_seconds_after) || 1);
+     if (restIdx < currentSetIndex) {
+       // A prior set's rest — fully done.
+       block.classList.add('rep-stack-block--filled');
+@@ -3335,7 +4223,7 @@ function paintRestFill() {
+       block.classList.add('rep-stack-block--active');
+       block.classList.remove('rep-stack-block--filled');
+       const remaining = Math.max(0, setPhaseRemaining);
+-      const pct = Math.max(0, Math.min(100, ((total - remaining) / total) * 100));
++      const pct = Math.max(0, Math.min(100, ((totalForBlock - remaining) / totalForBlock) * 100));
+       fill.style.height = pct.toFixed(1) + '%';
+     } else {
+       block.classList.remove('rep-stack-block--filled');
+@@ -3567,11 +4455,55 @@ function finishWorkout() {
+     $workoutComplete.classList.add('is-live');
+   }
+ 
++  // -- Wave 17 analytics: plan_completed --
++  if (analyticsConsented === true) {
++    var completedCount = 0;
++    var skippedCount = 0;
++    for (var i = 0; i < slides.length; i++) {
++      if (slides[i].media_type === 'rest') continue;
++      if (analyticsCompletedSlides[i]) completedCount++;
++      else skippedCount++;
++    }
++    emitAnalyticsEvent('plan_completed', null, {
++      total_elapsed_ms: elapsedMs,
++      exercises_completed: completedCount,
++      exercises_skipped: skippedCount,
++    });
++  }
++
++  // -- Wave 17: inject the completion CTA into the workout-complete overlay. --
++  renderCompletionCTA();
++
+   // Flip the ETA to "Done" end-state.
+   workoutCompleteFlag = true;
+   updateTimelineBar();
+ }
+ 
++/**
++ * Wave 17 — render the analytics completion CTA in the workout-complete
++ * overlay. Links to the transparency page and offers an Exit button.
++ */
++function renderCompletionCTA() {
++  // Only show if analytics was active and consent was granted.
++  if (!analyticsSessionId || analyticsConsented !== true) return;
++  // Don't double-inject.
++  if (document.getElementById('analytics-completion-cta')) return;
++
++  var planId = (plan && plan.id) || getPlanIdFromURL();
++  var cta = document.createElement('div');
++  cta.id = 'analytics-completion-cta';
++  cta.className = 'analytics-completion-cta';
++  cta.innerHTML =
++    '<a class="analytics-cta-link" href="/what-we-share' +
++    (planId ? '?p=' + encodeURIComponent(planId) : '') +
++    '" target="_blank" rel="noopener">See what\'s been shared with ' +
++    escapeHTML(analyticsTrainerName) + ' \u2192</a>';
++  // Insert after the existing workout-complete-time element.
++  if ($workoutTotalTime && $workoutTotalTime.parentNode) {
++    $workoutTotalTime.parentNode.insertBefore(cta, $workoutCloseBtn);
++  }
++}
++
+ /**
+  * Close workout mode and return to browse
+  */
+@@ -3744,9 +4676,10 @@ function _canJumpRepStack() {
+   if (!isWorkoutMode || !isTimerRunning || isPrepPhase) return false;
+   const slide = slides[currentIndex];
+   if (!slide) return false;
+-  const totalReps = slide.reps || 0;
+-  const perSet = calculatePerSetSeconds(slide);
+-  return totalReps > 0 && perSet > 0;
++  const playSets = playSetsForSlide(slide);
++  if (!playSets.length) return false;
++  const firstSet = playSets[0];
++  return firstSet.reps > 0 && calculatePerSetSeconds(firstSet, slide) > 0;
+ }
+ 
+ function _repaintAfterJump() {
+@@ -3758,19 +4691,41 @@ function _repaintAfterJump() {
+   updateActiveSlideHeader();
+ }
+ 
++/**
++ * Wave 41 — sum the per-set durations from sets[0..setIdx-1]. Each
++ * set's per-set total already includes its own breather, so this is
++ * just a cumulative scan with no extra rest math.
++ */
++function _cumulativeSecondsBeforeSet(slide, playSets, setIdx) {
++  let sum = 0;
++  for (let i = 0; i < setIdx && i < playSets.length; i++) {
++    sum += calculatePerSetSeconds(playSets[i], slide);
++  }
++  return sum;
++}
++
+ /** Jump to rep `repIdx` (0-based) of set `setIdx`. */
+ function jumpToRep(setIdx, repIdx) {
+   if (!_canJumpRepStack()) return;
+   const slide = slides[currentIndex];
+-  const totalReps = slide.reps || 0;
+-  const perSet = calculatePerSetSeconds(slide);
+-  const breather = getInterSetRestSeconds(slide);
+-  const cycleSecs = perSet + breather;
+-  const elapsedInSet = (repIdx / totalReps) * perSet;
++  const playSets = playSetsForSlide(slide);
++  if (setIdx < 0 || setIdx >= playSets.length) return;
++
++  const targetSet = playSets[setIdx];
++  const targetPerSet = calculatePerSetSeconds(targetSet, slide);
++  const targetReps = Math.max(1, targetSet.reps || 1);
++  const breatherForTarget = targetSet.breather_seconds_after || 0;
++  // Physical (rep-fill) seconds within this set, minus baked-in breather.
++  const physicalSet = Math.max(1, targetPerSet - breatherForTarget);
++  const elapsedInPhysical = (repIdx / targetReps) * physicalSet;
++
+   currentSetIndex = setIdx;
+   setPhase = 'set';
+-  setPhaseRemaining = Math.max(0, perSet - elapsedInSet);
+-  remainingSeconds = Math.max(0, totalSeconds - (setIdx * cycleSecs + elapsedInSet));
++  setPhaseRemaining = Math.max(0, targetPerSet - elapsedInPhysical);
++  interSetRestForSlide = breatherForTarget;
++
++  const elapsedTotal = _cumulativeSecondsBeforeSet(slide, playSets, setIdx) + elapsedInPhysical;
++  remainingSeconds = Math.max(0, totalSeconds - elapsedTotal);
+   resumeActiveVideoAfterBreather();
+   _repaintAfterJump();
+ }
+@@ -3779,15 +4734,23 @@ function jumpToRep(setIdx, repIdx) {
+ function jumpToRest(setIdx) {
+   if (!_canJumpRepStack()) return;
+   const slide = slides[currentIndex];
+-  const perSet = calculatePerSetSeconds(slide);
+-  const breather = getInterSetRestSeconds(slide);
++  const playSets = playSetsForSlide(slide);
++  if (setIdx < 0 || setIdx >= playSets.length) return;
++
++  const targetSet = playSets[setIdx];
++  const breatherForTarget = targetSet.breather_seconds_after || 0;
++  const targetPerSet = calculatePerSetSeconds(targetSet, slide);
++  const physicalSet = Math.max(1, targetPerSet - breatherForTarget);
++
+   currentSetIndex = setIdx;
+   setPhase = 'rest';
+-  setPhaseRemaining = breather;
+-  remainingSeconds = Math.max(
+-    0,
+-    totalSeconds - ((setIdx + 1) * perSet + setIdx * breather),
+-  );
++  setPhaseRemaining = breatherForTarget;
++  interSetRestForSlide = breatherForTarget;
++
++  // Elapsed = everything before this set + this set's physical portion
++  // (we're at the breather start, so reps just landed).
++  const elapsedTotal = _cumulativeSecondsBeforeSet(slide, playSets, setIdx) + physicalSet;
++  remainingSeconds = Math.max(0, totalSeconds - elapsedTotal);
+   pauseActiveVideoForBreather();
+   _repaintAfterJump();
+ }
+@@ -3826,10 +4789,21 @@ async function init() {
+         const setIdx = parseInt(section.getAttribute('data-set-index'), 10);
+         const repIdx = parseInt(block.getAttribute('data-rep-index'), 10);
+         if (Number.isNaN(setIdx) || Number.isNaN(repIdx)) return;
++        emitAnalyticsEvent('exercise_navigation_jump', slides[currentIndex]?.id || null, {
++          from_set: currentSetIndex,
++          to_set: setIdx,
++          to_rep: repIdx,
++          method: 'rep_stack',
++        });
+         jumpToRep(setIdx, repIdx);
+       } else if (block.classList.contains('rep-stack-block--rest')) {
+         const restIdx = parseInt(block.getAttribute('data-rest-index'), 10);
+         if (Number.isNaN(restIdx)) return;
++        emitAnalyticsEvent('exercise_navigation_jump', slides[currentIndex]?.id || null, {
++          from_set: currentSetIndex,
++          to_set: restIdx,
++          method: 'rep_stack_rest',
++        });
+         jumpToRest(restIdx);
+       }
+     });
+@@ -3902,6 +4876,9 @@ async function init() {
+     // trim window so preroll fires at the trimmed end, not natural end.
+     $cardViewport.addEventListener('loadedmetadata', onVideoLoadedMetadata, true);
+     $cardViewport.addEventListener('timeupdate', onVideoTimeUpdate, true);
++    // v79-hardening (HIGH 1): delegated error handler catches expired
++    // signed URLs (403 → MediaError) and re-fetches plan data.
++    $cardViewport.addEventListener('error', handleVideoError, true);
+     $cardViewport.addEventListener('touchstart', onTouchStart, { passive: true });
+     $cardViewport.addEventListener('touchmove', onTouchMove, { passive: true });
+     $cardViewport.addEventListener('touchend', onTouchEnd);
+@@ -4056,7 +5033,14 @@ async function init() {
+         const pill = e.target.closest ? e.target.closest('.pill[data-slide]') : null;
+         if (!pill) return;
+         const idx = Number(pill.getAttribute('data-slide'));
+-        if (Number.isFinite(idx) && idx !== currentIndex) jumpToSlide(idx);
++        if (Number.isFinite(idx) && idx !== currentIndex) {
++          emitAnalyticsEvent('exercise_navigation_jump', null, {
++            from_slide: currentIndex,
++            to_slide: idx,
++            method: 'pill',
++          });
++          jumpToSlide(idx);
++        }
+       });
+       // Re-choose size tier on viewport resize — rebuild is cheap.
+       // Wave 28: debounce ~150ms so a rapid portrait↔landscape rotation
+@@ -4092,9 +5076,48 @@ async function init() {
+     // Show the Start Workout button
+     $startWorkoutBtn.hidden = false;
+ 
++    // -- Wave 17: initialise analytics + wire close handler. --
++    // Fire-and-forget — analytics init is async but must never block the
++    // player render path or the Start Workout button.
++    initAnalytics();
++    installAnalyticsCloseHandler();
++
+   } catch (err) {
+     console.error('Failed to load plan:', err);
+     $loading.hidden = true;
++
++    // v79-hardening (MEDIUM 1): distinguish network errors from
++    // empty-plan / not-found responses. TypeError is the standard
++    // fetch network-error type; also catch any error that doesn't look
++    // like our own 'Plan not found' / 'Empty plan' strings.
++    const isNetwork = (
++      err instanceof TypeError ||
++      (err && err.message && !/plan not found|empty plan/i.test(err.message))
++    );
++
++    const $errorTitle = document.getElementById('error-title');
++    const $errorText = document.getElementById('error-text');
++    const $retryBtn = document.getElementById('error-retry-btn');
++
++    if (isNetwork) {
++      if ($errorTitle) $errorTitle.textContent = 'No internet connection';
++      if ($errorText) $errorText.textContent =
++        'Connect to Wi-Fi or mobile data and try again.';
++      if ($retryBtn) {
++        $retryBtn.hidden = false;
++        $retryBtn.onclick = function () {
++          $error.hidden = true;
++          $loading.hidden = false;
++          $loading.classList.remove('fade-out');
++          init();
++        };
++      }
++    } else {
++      if ($errorTitle) $errorTitle.textContent = 'Plan not found';
++      if ($errorText) $errorText.textContent =
++        'This link may have expired or the plan may no longer be available. Contact your practitioner for a new link.';
++      if ($retryBtn) $retryBtn.hidden = true;
++    }
+     $error.hidden = false;
+   }
+ }
+diff --git a/app/assets/web-player/index.html b/app/assets/web-player/index.html
+index 363dba8..2b45ca5 100644
+--- a/app/assets/web-player/index.html
++++ b/app/assets/web-player/index.html
+@@ -41,11 +41,19 @@
+   <div id="error" class="error-screen" hidden>
+     <div class="error-content">
+       <div class="error-icon">!</div>
+-      <h2 class="error-title">Plan not found</h2>
+-      <p class="error-text">This link may have expired or the plan may no longer be available. Contact your practitioner for a new link.</p>
++      <h2 class="error-title" id="error-title">Plan not found</h2>
++      <p class="error-text" id="error-text">This link may have expired or the plan may no longer be available. Contact your practitioner for a new link.</p>
++      <button id="error-retry-btn" class="error-retry-btn" type="button" hidden>Retry</button>
+     </div>
+   </div>
+ 
++  <!-- No-JS fallback -->
++  <noscript>
++    <div style="text-align:center;padding:48px 24px;color:#9CA3AF;font-family:Inter,sans-serif;">
++      This exercise plan requires JavaScript. Please enable it in your browser settings.
++    </div>
++  </noscript>
++
+   <!-- Main app ===============================================================
+        Top-stack v2.2 layout (Wave 19.3 — 2026-04-22):
+          Row 1  plan-bar                 (plan-title + header-client)
+diff --git a/app/assets/web-player/styles.css b/app/assets/web-player/styles.css
+index 507e3e4..c2cdf18 100644
+--- a/app/assets/web-player/styles.css
++++ b/app/assets/web-player/styles.css
+@@ -1485,10 +1485,18 @@ video.is-prep-paused {
+   gap: 1px;
+ }
+ 
++/*
++ * Wave 41 — sections become a horizontal split: rep-blocks column on
++ * the LEFT, weight-chip / end-marker / hold-label column on the
++ * RIGHT. The blocks subcolumn keeps the original column-reverse so
++ * rep 1 sits at the bottom; the aside subcolumn is centered next to
++ * its set group.
++ */
+ .rep-stack-section {
+   display: flex;
+-  flex-direction: column-reverse;
+-  gap: 1px;
++  flex-direction: row;
++  align-items: center;
++  gap: 6px;
+   flex: var(--rep-stack-section-grow, 1) 1 0;
+   min-height: 0;
+ }
+@@ -1497,6 +1505,114 @@ video.is-prep-paused {
+      single child below; the section just provides the slot. */
+ }
+ 
++.rep-stack-section-blocks {
++  display: flex;
++  flex-direction: column-reverse;
++  gap: 1px;
++  flex: 1 1 auto;
++  min-width: 0;
++  min-height: 0;
++  align-self: stretch;
++}
++
++.rep-stack-section-aside {
++  flex: 0 0 auto;
++  display: flex;
++  flex-direction: column;
++  align-items: flex-start;
++  justify-content: center;
++  gap: 4px;
++  /* Stay out of the rep-block tap zone — the aside is non-interactive
++     visual annotation. */
++  pointer-events: none;
++}
++
++.rep-stack-set-hold {
++  font-family: var(--f-mono);
++  font-size: 9px;
++  font-weight: 600;
++  letter-spacing: 0.3px;
++  color: var(--c-ink-muted);
++  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
++}
++
++/* ------------------------------------------------------------------ */
++/*  Weight chips + End-of-exercise marker (Wave 41)                   */
++/* ------------------------------------------------------------------ */
++.weight-chip {
++  display: inline-flex;
++  align-items: center;
++  gap: 3px;
++  padding: 3px 8px;
++  border-radius: 999px;
++  background: var(--c-surface-raised);
++  border: 1px solid var(--c-surface-border);
++  font-family: var(--f-mono);
++  font-size: 10px;
++  font-weight: 700;
++  color: var(--c-ink-primary);
++  letter-spacing: 0.3px;
++  white-space: nowrap;
++}
++
++/* Urgent variant — used for the FIRST set's chip and any set whose
++   weight differs from the previous one. Brand-tint background +
++   coral text mirrors the mockup's "weight-up" treatment. */
++.weight-chip--up {
++  background: var(--c-brand-tint-bg);
++  border-color: var(--c-brand-tint-border);
++  color: var(--c-brand);
++}
++
++/* Bodyweight variant — muted styling with no urgent treatment so it
++   reads as "no weight selected" rather than "change incoming". */
++.weight-chip--bodyweight {
++  background: transparent;
++  border-color: var(--c-ink-disabled);
++  color: var(--c-ink-secondary);
++  font-weight: 500;
++  letter-spacing: 0.4px;
++}
++
++.weight-chip-bolt {
++  display: inline-block;
++  margin-right: 1px;
++  font-size: 11px;
++  line-height: 1;
++  color: var(--c-brand);
++}
++.weight-chip--bodyweight .weight-chip-bolt {
++  color: var(--c-ink-muted);
++}
++
++/* End-of-exercise marker — sage chip with a checkmark glyph that
++   sits to the right of the FINAL rest divider. Replaces the
++   forward-look weight chip on the trailing breather. */
++.end-marker {
++  display: inline-flex;
++  align-items: center;
++  gap: 4px;
++  padding: 3px 8px;
++  border-radius: 999px;
++  background: rgba(134, 239, 172, 0.10);
++  border: 1px solid var(--c-rest-tint-border);
++  font-family: var(--f-mono);
++  font-size: 10px;
++  font-weight: 700;
++  color: var(--c-rest);
++  letter-spacing: 0.3px;
++  white-space: nowrap;
++}
++.end-marker svg {
++  width: 10px;
++  height: 10px;
++  stroke: var(--c-rest);
++  fill: none;
++  stroke-width: 2.5;
++  stroke-linecap: round;
++  stroke-linejoin: round;
++}
++
+ .rep-stack-block {
+   position: relative;
+   width: 100%;
+@@ -2329,3 +2445,170 @@ body.is-fullscreen .playpause-toggle {
+    getComputedStyle without round-tripping through the video metadata
+    event.
+ */
++
++/* ================================================================
++   Wave 17 — Analytics consent banner
++   ================================================================ */
++
++.analytics-consent-banner {
++  position: fixed;
++  top: 0;
++  left: 0;
++  right: 0;
++  z-index: 9999;
++  transform: translateY(-100%);
++  transition: transform var(--dur-slow) var(--ease-emphasized);
++  pointer-events: none;
++}
++
++.analytics-consent-banner.is-visible {
++  transform: translateY(0);
++  pointer-events: auto;
++}
++
++.analytics-consent-inner {
++  background: var(--c-surface-raised);
++  border-bottom: 2px solid var(--c-brand);
++  padding: 20px 24px 16px;
++  text-align: center;
++  max-width: 480px;
++  margin: 0 auto;
++  border-radius: 0 0 var(--radius-md) var(--radius-md);
++}
++
++.analytics-consent-title {
++  font-family: var(--f-display);
++  font-weight: 700;
++  font-size: 16px;
++  color: var(--c-ink-primary);
++  margin-bottom: 6px;
++}
++
++.analytics-consent-body {
++  font-family: var(--f-body);
++  font-size: 13px;
++  color: var(--c-ink-secondary);
++  line-height: 1.5;
++  margin-bottom: 16px;
++}
++
++.analytics-consent-actions {
++  display: flex;
++  gap: 10px;
++  justify-content: center;
++  margin-bottom: 12px;
++}
++
++.analytics-consent-btn {
++  font-family: var(--f-body);
++  font-size: 13px;
++  font-weight: 600;
++  padding: 8px 20px;
++  border-radius: var(--radius-sm);
++  border: none;
++  cursor: pointer;
++  transition: all var(--dur-fast) var(--ease-standard);
++}
++
++.analytics-consent-decline {
++  background: transparent;
++  color: var(--c-ink-secondary);
++  border: 1px solid var(--c-surface-border);
++}
++
++.analytics-consent-decline:hover {
++  background: rgba(255, 255, 255, 0.05);
++  border-color: var(--c-ink-muted);
++}
++
++.analytics-consent-accept {
++  background: var(--c-brand);
++  color: #fff;
++}
++
++.analytics-consent-accept:hover {
++  background: var(--c-brand-dark);
++}
++
++.analytics-consent-link {
++  display: inline-block;
++  font-family: var(--f-body);
++  font-size: 12px;
++  color: var(--c-ink-muted);
++  text-decoration: none;
++  transition: color var(--dur-fast);
++}
++
++.analytics-consent-link:hover {
++  color: var(--c-brand);
++}
++
++/* Wave 17 — Completion CTA */
++
++.analytics-completion-cta {
++  margin-top: 12px;
++  margin-bottom: 4px;
++}
++
++.analytics-cta-link {
++  display: inline-block;
++  font-family: var(--f-body);
++  font-size: 13px;
++  font-weight: 600;
++  color: var(--c-brand);
++  text-decoration: none;
++  padding: 8px 16px;
++  border: 1px solid var(--c-brand-tint-border);
++  border-radius: var(--radius-sm);
++  background: var(--c-brand-tint-bg);
++  transition: all var(--dur-fast) var(--ease-standard);
++}
++
++.analytics-cta-link:hover {
++  background: rgba(255, 107, 53, 0.20);
++  border-color: var(--c-brand);
++}
++
++/* ── Reduced motion a11y ─────────────────────────────────────── */
++/* Disables all animations (pill pulse, prep flash, breather fade,
++   completion glow, rep-stack pulse) for motion-sensitive users
++   while preserving functional state changes. */
++@media (prefers-reduced-motion: reduce) {
++  *, *::before, *::after {
++    animation-duration: 0.01ms !important;
++    animation-iteration-count: 1 !important;
++    transition-duration: 0.01ms !important;
++  }
++}
++
++/* ── Error retry button ──────────────────────────────────────── */
++.error-retry-btn {
++  display: inline-block;
++  margin-top: 16px;
++  padding: 10px 28px;
++  font: var(--t-label-lg);
++  color: var(--c-ink-primary);
++  background: var(--c-brand);
++  border: none;
++  border-radius: var(--radius-sm);
++  cursor: pointer;
++  transition: background var(--dur-fast) var(--ease-standard);
++}
++.error-retry-btn:hover {
++  background: var(--c-brand-dark);
++}
++
++/* ── Video refresh indicator (URL expiry retry) ──────────────── */
++.video-refresh-indicator {
++  position: absolute;
++  bottom: 8px;
++  left: 50%;
++  transform: translateX(-50%);
++  font: var(--t-label-sm);
++  color: var(--c-ink-secondary);
++  background: rgba(15, 17, 23, 0.75);
++  padding: 4px 12px;
++  border-radius: var(--radius-sm);
++  pointer-events: none;
++  z-index: 20;
++}
+diff --git a/app/ios/Runner.xcodeproj/project.pbxproj b/app/ios/Runner.xcodeproj/project.pbxproj
+index dbe72cd..dc40bed 100644
+--- a/app/ios/Runner.xcodeproj/project.pbxproj
++++ b/app/ios/Runner.xcodeproj/project.pbxproj
+@@ -67,9 +67,9 @@
+ 		7884E8812EC3E00100C636F2 /* UnifiedPreviewAudioChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedPreviewAudioChannel.swift; sourceTree = "<group>"; };
+ 		7884E8832EC3E00200C636F2 /* UnifiedPlayerSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedPlayerSchemeHandler.swift; sourceTree = "<group>"; };
+ 		7A30001B30000000A0000001 /* ClientAvatarProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAvatarProcessor.swift; sourceTree = "<group>"; };
++		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
+ 		7B40002B40000000B0000001 /* AvatarCameraChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarCameraChannel.swift; sourceTree = "<group>"; };
+ 		7C50003B50000000C0000001 /* HomefitHapticsChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomefitHapticsChannel.swift; sourceTree = "<group>"; };
+-		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
+ 		9287FD5733032F2EED1B9894 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+ 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
+ 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
+@@ -121,7 +121,6 @@
+ 				CCBF6D4B9E9998DF8C7F914B /* Pods-RunnerTests.release.xcconfig */,
+ 				9287FD5733032F2EED1B9894 /* Pods-RunnerTests.profile.xcconfig */,
+ 			);
+-			name = Pods;
+ 			path = Pods;
+ 			sourceTree = "<group>";
+ 		};
+diff --git a/docs/test-scripts/_server.py b/docs/test-scripts/_server.py
+index 3255e44..e90aebb 100644
+--- a/docs/test-scripts/_server.py
++++ b/docs/test-scripts/_server.py
+@@ -20,7 +20,13 @@ from urllib.parse import urlparse
+ def main():
+     docs_root = os.path.realpath(sys.argv[1]) if len(sys.argv) > 1 else os.getcwd()
+     port = int(sys.argv[2]) if len(sys.argv) > 2 else 3457
+-    results_dir = os.path.realpath(os.path.join(docs_root, 'test-scripts'))
++    # If the script is invoked from inside `docs/test-scripts/`, the cwd already
++    # IS the results dir — don't append another `test-scripts` segment, that
++    # silently routes POSTs to a sibling subdirectory.
++    if os.path.basename(docs_root) == 'test-scripts':
++        results_dir = docs_root
++    else:
++        results_dir = os.path.realpath(os.path.join(docs_root, 'test-scripts'))
+     os.makedirs(results_dir, exist_ok=True)
+ 
+     class Handler(http.server.SimpleHTTPRequestHandler):
+diff --git a/supabase/.temp/cli-latest b/supabase/.temp/cli-latest
+index 0455888..4deee8a 100644
+--- a/supabase/.temp/cli-latest
++++ b/supabase/.temp/cli-latest
+@@ -1 +1 @@
+-v2.90.0
+\ No newline at end of file
++v2.95.4
+\ No newline at end of file

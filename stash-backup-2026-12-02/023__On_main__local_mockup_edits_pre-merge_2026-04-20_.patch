@@ -1,0 +1,319 @@
+diff --git a/docs/design/mockups/network-share-kit.html b/docs/design/mockups/network-share-kit.html
+index 91460fb..c943578 100644
+--- a/docs/design/mockups/network-share-kit.html
++++ b/docs/design/mockups/network-share-kit.html
+@@ -136,8 +136,8 @@
+     }
+ 
+     .brand-mark svg {
+-      width: 28px;
+-      height: 28px;
++      width: 96px;
++      height: 19px;
+       color: var(--brand-default);
+     }
+ 
+@@ -511,7 +511,7 @@
+ 
+     .og-pulse {
+       position: relative;
+-      width: 40px;
++      width: 120px;
+       height: 40px;
+       flex-shrink: 0;
+       color: var(--brand-default);
+@@ -709,6 +709,43 @@
+       }
+     }
+ 
++    .email-hero-img {
++      position: relative;
++      margin: 0 0 16px;
++      padding: 24px 20px 22px;
++      border-radius: 10px;
++      background:
++        linear-gradient(135deg, rgba(255,107,53,0.18) 0%, rgba(255,107,53,0.06) 60%, rgba(255,107,53,0.02) 100%),
++        #1A1C24;
++      border: 1px solid rgba(255,107,53,0.25);
++      display: flex;
++      flex-direction: column;
++      align-items: flex-start;
++      gap: 10px;
++      overflow: hidden;
++    }
++    .email-hero-img svg { display: block; width: 180px; height: auto; }
++    .email-hero-img .tag {
++      font-family: var(--font-body);
++      font-size: 13px;
++      color: var(--ink-secondary);
++      line-height: 1.4;
++      max-width: 360px;
++    }
++    .email-hero-img .tag strong {
++      color: var(--ink-primary);
++      font-weight: 600;
++    }
++    .email-hero-img .annot {
++      position: absolute;
++      right: 12px;
++      top: 10px;
++      font-family: var(--font-mono);
++      font-size: 10px;
++      color: var(--ink-muted);
++      letter-spacing: 0.3px;
++    }
++
+     /* ------------------------------------------------------------------ */
+     /*  PNG card — big hero preview                                       */
+     /* ------------------------------------------------------------------ */
+@@ -777,8 +814,8 @@
+     }
+ 
+     .png-card-top svg {
+-      width: 32px;
+-      height: 32px;
++      width: 110px;
++      height: 22px;
+       color: var(--brand-default);
+       filter: drop-shadow(0 0 12px rgba(255, 107, 53, 0.5));
+     }
+@@ -838,6 +875,17 @@
+       color: var(--brand-default);
+     }
+ 
++    .png-card-mid .tagline-sub {
++      font-family: var(--font-body);
++      font-weight: 500;
++      font-size: 13px;
++      line-height: 1.5;
++      letter-spacing: 0.1px;
++      color: var(--ink-secondary);
++      margin: 10px 0 0;
++      max-width: 90%;
++    }
++
+     .png-card-bottom {
+       margin-top: 28px;
+       display: flex;
+@@ -1088,10 +1136,20 @@
+   <header class="brand-header">
+     <div class="brand-header-inner">
+       <a class="brand-mark" href="#">
+-        <!-- Pulse Mark: heartbeat traces roof silhouette -->
+-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-          <path d="M3 18 L7 18 L9 14 L11 22 L13 10 L15 20 L17 18 L29 18" />
+-          <path d="M5 18 L16 8 L27 18" opacity="0.35" />
++        <!-- Canonical v2 matrix: 3 grey ghosts → 2-cycle circuit → rest → 3 grey ghosts -->
++        <svg viewBox="0 0 48 9.5" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
++          <rect x="0" y="2.75" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
++          <rect x="4" y="2.45" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++          <rect x="9" y="2.15" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++          <rect x="14.5" y="1" width="12.5" height="8.5" rx="1.2" fill="#FF6B35" opacity="0.15"/>
++          <rect x="15" y="2" width="5" height="3" rx="1" fill="#FF6B35"/>
++          <rect x="15" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++          <rect x="21.5" y="2" width="5" height="3" rx="1" fill="#FF6B35"/>
++          <rect x="21.5" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++          <rect x="28" y="2" width="5" height="3" rx="1" fill="#86EFAC"/>
++          <rect x="34.5" y="2.15" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++          <rect x="40.5" y="2.45" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++          <rect x="45.5" y="2.75" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
+         </svg>
+         <span class="brand-mark-name">homefit.studio</span>
+       </a>
+@@ -1118,11 +1176,14 @@
+     <!-- ============================================================== -->
+     <section class="hero">
+       <div>
+-        <h1>Your share kit</h1>
++        <h1>Create a professional home care plan your client will love and follow in under 5 min.</h1>
+         <p>
+-          Pre-written pitches and a branded card, ready to send.
+-          Every link carries your share code, so colleagues get 10 free
+-          credits and you earn a lifetime rebate on theirs.
++          Captured in-session. Published on your device. Delivered on WhatsApp —
++          before the door closes.
++        </p>
++        <p class="lede-sub">
++          Every link below carries your share code. Colleagues who sign up through
++          it get 8 free credits and you earn a lifetime rebate on their purchases.
+         </p>
+       </div>
+ 
+@@ -1175,7 +1236,7 @@
+                {Colleague} is highlighted as an auto-filled slot only
+                when the practitioner has selected a specific contact;
+                otherwise it's dropped for an unaddressed opener. -->
+-          <div class="msg-body">Hey <span class="slot">{Colleague}</span>, tried homefit.studio for my home programmes — makes the plans visual and tracks whether the client is keeping up. If you sign up through this you get 10 free credits on me: <span class="link">session.homefit.studio/r/K3JT7QR</span></div>
++          <div class="msg-body">Hey <span class="slot">{Colleague}</span>, finally stopped writing exercise lists on scraps of paper. Tried homefit.studio — captured in-session, published on my phone, in the client's WhatsApp before they left the room. Under 5 minutes. Sign up through this and you get 8 free credits on me: <span class="link">session.homefit.studio/r/K3JT7QR</span></div>
+ 
+           <div class="action-row">
+             <button type="button" class="btn primary">
+@@ -1192,20 +1253,31 @@
+           <div class="og-preview">
+             <div class="og-image">
+               <div class="og-pulse">
+-                <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-                  <path d="M3 18 L7 18 L9 14 L11 22 L13 10 L15 20 L17 18 L29 18"/>
+-                  <path d="M5 18 L16 8 L27 18" opacity="0.35"/>
++                <svg viewBox="0 -2 48 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
++                  <text x="24" y="4.6" text-anchor="middle" textLength="48" lengthAdjust="spacingAndGlyphs" font-family="Montserrat, sans-serif" font-weight="600" font-size="6.5" fill="#F0F0F5" letter-spacing="-0.1">homefit.studio</text>
++                  <rect x="0" y="7.25" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
++                  <rect x="4" y="6.95" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++                  <rect x="9" y="6.65" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++                  <rect x="14.5" y="5.5" width="12.5" height="8.5" rx="1.2" fill="#FF6B35" opacity="0.15"/>
++                  <rect x="15" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="15" y="11" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="21.5" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="21.5" y="11" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="28" y="6.5" width="5" height="3" rx="1" fill="#86EFAC"/>
++                  <rect x="34.5" y="6.65" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++                  <rect x="40.5" y="6.95" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++                  <rect x="45.5" y="7.25" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
+                 </svg>
+               </div>
+               <div class="og-image-copy">
+                 <div class="eyebrow">From Carl Mostert</div>
+                 <p class="title">Your first 10 credits are on me.</p>
+-                <p class="sub">homefit.studio — visual home-exercise programmes</p>
++                <p class="sub">Captured in-session. Delivered on WhatsApp.</p>
+               </div>
+             </div>
+             <div class="og-meta">
+               <div class="domain">session.homefit.studio</div>
+-              <p class="title">homefit.studio — visual home programmes</p>
++              <p class="title">homefit.studio — home care plans clients actually follow</p>
+               <p class="desc">Capture once. Share anywhere. Credits land when you sign up.</p>
+             </div>
+           </div>
+@@ -1226,7 +1298,7 @@
+             <span class="format-meta">Copy</span>
+           </header>
+ 
+-          <div class="msg-body">Stop chasing clients on adherence. Let them see the plan. <span class="link">session.homefit.studio/r/K3JT7QR</span></div>
++          <div class="msg-body">Build a home programme your client will actually follow — in under 5 min. Captured in-session. Delivered on WhatsApp. <span class="link">session.homefit.studio/r/K3JT7QR</span></div>
+ 
+           <div class="action-row">
+             <button type="button" class="btn primary">
+@@ -1242,20 +1314,31 @@
+           <div class="og-preview">
+             <div class="og-image">
+               <div class="og-pulse">
+-                <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-                  <path d="M3 18 L7 18 L9 14 L11 22 L13 10 L15 20 L17 18 L29 18"/>
+-                  <path d="M5 18 L16 8 L27 18" opacity="0.35"/>
++                <svg viewBox="0 -2 48 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
++                  <text x="24" y="4.6" text-anchor="middle" textLength="48" lengthAdjust="spacingAndGlyphs" font-family="Montserrat, sans-serif" font-weight="600" font-size="6.5" fill="#F0F0F5" letter-spacing="-0.1">homefit.studio</text>
++                  <rect x="0" y="7.25" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
++                  <rect x="4" y="6.95" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++                  <rect x="9" y="6.65" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++                  <rect x="14.5" y="5.5" width="12.5" height="8.5" rx="1.2" fill="#FF6B35" opacity="0.15"/>
++                  <rect x="15" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="15" y="11" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="21.5" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="21.5" y="11" width="5" height="3" rx="1" fill="#FF6B35"/>
++                  <rect x="28" y="6.5" width="5" height="3" rx="1" fill="#86EFAC"/>
++                  <rect x="34.5" y="6.65" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++                  <rect x="40.5" y="6.95" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++                  <rect x="45.5" y="7.25" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
+                 </svg>
+               </div>
+               <div class="og-image-copy">
+-                <div class="eyebrow">Visual programmes</div>
++                <div class="eyebrow">Under 5 minutes</div>
+                 <p class="title">Let them see the plan.</p>
+                 <p class="sub">homefit.studio — capture once, share anywhere</p>
+               </div>
+             </div>
+             <div class="og-meta">
+               <div class="domain">session.homefit.studio</div>
+-              <p class="title">homefit.studio — visual home programmes</p>
++              <p class="title">homefit.studio — home care plans clients actually follow</p>
+               <p class="desc">Capture once. Share anywhere. Credits land when you sign up.</p>
+             </div>
+           </div>
+@@ -1306,13 +1389,35 @@
+ 
+           <div class="email-field-label">Body</div>
+           <div class="email-field-value body">
++            <div class="email-hero-img">
++              <span class="annot">inline image · linked from session.homefit.studio</span>
++              <svg viewBox="0 -2 48 16" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
++                <text x="24" y="4.6" text-anchor="middle" textLength="48" lengthAdjust="spacingAndGlyphs" font-family="Montserrat, sans-serif" font-weight="600" font-size="6.5" fill="#F0F0F5" letter-spacing="-0.1">homefit.studio</text>
++                <rect x="0" y="7.25" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
++                <rect x="4" y="6.95" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++                <rect x="9" y="6.65" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++                <rect x="14.5" y="5.5" width="12.5" height="8.5" rx="1.2" fill="#FF6B35" opacity="0.15"/>
++                <rect x="15" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++                <rect x="15" y="11" width="5" height="3" rx="1" fill="#FF6B35"/>
++                <rect x="21.5" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++                <rect x="21.5" y="11" width="5" height="3" rx="1" fill="#FF6B35"/>
++                <rect x="28" y="6.5" width="5" height="3" rx="1" fill="#86EFAC"/>
++                <rect x="34.5" y="6.65" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++                <rect x="40.5" y="6.95" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++                <rect x="45.5" y="7.25" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
++              </svg>
++              <p class="tag"><strong>A professional home care plan<br/>your client will love and follow.</strong></p>
++            </div>
++
+             <p>Hi <span class="slot" style="display:inline-block;padding:1px 6px;background:var(--brand-tint-bg);border:1px dashed var(--brand-tint-border);border-radius:var(--radius-sm);color:var(--brand-light);font-family:var(--font-mono);font-size:12px;letter-spacing:0.3px;">{Colleague}</span>,</p>
+ 
+-            <p>I've been using a tool called homefit.studio for the home programmes I send clients between sessions, and I thought you might get value from it too. It records the actual exercise during the session, converts it into a clean visual demo on the phone, and sends the client a link that works in any browser — no app install.</p>
++            <p>I've been using a tool called homefit.studio for the home programmes I send clients between sessions, and I thought you might get value from it too. It solves something I didn't realise was costing me time — creating a professional plan the client will actually follow.</p>
+ 
+-            <p>The part that's made the biggest difference for me is that clients actually <em>see</em> what I'm asking them to do, instead of reading a list of names on paper. Adherence has genuinely improved. It also lets me check which plans have been opened, so I can tell who's keeping up before their next visit.</p>
++            <p>The workflow is fast: capture the exercises in-session, publish on your phone, and it's in the client's WhatsApp before they leave the room. Under five minutes, including the conversation. No app for them to install.</p>
+ 
+-            <p>If you want to try it, you can sign up through my link and the first 10 credits are on me:</p>
++            <p>The part that's made the biggest difference is that clients <em>see</em> what they're asked to do — playback, pacing, the real movement — instead of a list of names on paper. Adherence has genuinely improved. I also see which plans have been opened, so I know who's keeping up before their next visit.</p>
++
++            <p>If you want to try it, you can sign up through my link and the first 8 credits are on me:</p>
+ 
+             <p><span class="link">session.homefit.studio/r/K3JT7QR</span></p>
+ 
+@@ -1365,9 +1470,19 @@
+              generate this as a 1080×1350 PNG server-side. -->
+         <div class="png-card" role="img" aria-label="homefit.studio share card for Carl Mostert, code K3JT7QR">
+           <div class="png-card-top">
+-            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-              <path d="M3 18 L7 18 L9 14 L11 22 L13 10 L15 20 L17 18 L29 18"/>
+-              <path d="M5 18 L16 8 L27 18" opacity="0.35"/>
++            <svg viewBox="0 0 48 9.5" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
++              <rect x="0" y="2.75" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
++              <rect x="4" y="2.45" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++              <rect x="9" y="2.15" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++              <rect x="14.5" y="1" width="12.5" height="8.5" rx="1.2" fill="#FF6B35" opacity="0.15"/>
++              <rect x="15" y="2" width="5" height="3" rx="1" fill="#FF6B35"/>
++              <rect x="15" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++              <rect x="21.5" y="2" width="5" height="3" rx="1" fill="#FF6B35"/>
++              <rect x="21.5" y="6.5" width="5" height="3" rx="1" fill="#FF6B35"/>
++              <rect x="28" y="2" width="5" height="3" rx="1" fill="#86EFAC"/>
++              <rect x="34.5" y="2.15" width="4.5" height="2.7" rx="0.9" fill="#9CA3AF"/>
++              <rect x="40.5" y="2.45" width="3.5" height="2.1" rx="0.7" fill="#6B7280"/>
++              <rect x="45.5" y="2.75" width="2.5" height="1.5" rx="0.5" fill="#4B5563"/>
+             </svg>
+             <span class="wordmark">homefit.studio</span>
+           </div>
+@@ -1378,8 +1493,12 @@
+             <p class="practice-name">carlhein@me.com Practice</p>
+ 
+             <p class="tagline">
+-              Home exercise programmes, <span>visually clear</span>.<br/>
+-              Try homefit.studio.
++              A professional home care plan<br/>
++              your client will <span>love and follow</span>.
++            </p>
++            <p class="tagline-sub">
++              Under 5 minutes. Captured in-session.<br/>
++              Delivered on WhatsApp before the door closes.
+             </p>
+           </div>
+ 
+@@ -1456,7 +1575,7 @@
+       <div class="tagline-helper">
+         <span class="label">Tagline</span>
+         <span class="tagline-text">
+-          Home exercise programmes, visually clear. Try homefit.studio — session.homefit.studio/r/K3JT7QR
++          A professional home care plan your client will love and follow — in under 5 minutes. homefit.studio/r/K3JT7QR
+         </span>
+         <button type="button" class="btn secondary">
+           <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

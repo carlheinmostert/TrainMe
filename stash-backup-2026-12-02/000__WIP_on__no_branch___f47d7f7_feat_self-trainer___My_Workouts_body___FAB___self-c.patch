@@ -1,0 +1,116 @@
+diff --git a/docs/app-store-connect-privacy.md b/docs/app-store-connect-privacy.md
+index 66260c9..cc3de3a 100644
+--- a/docs/app-store-connect-privacy.md
++++ b/docs/app-store-connect-privacy.md
+@@ -38,7 +38,7 @@ For each of the 9 rows below: tick the Apple category, mark **Collected = Yes**,
+ | 6 | Identifiers → User ID | `NSPrivacyCollectedDataTypeUserID` | Yes | No | App Functionality | Supabase user UUID — server-side identifier scoped to the homefit.studio backend (multi-tenant practice membership). Not an advertising ID. |
+ | 7 | Purchases → Purchase History | `NSPrivacyCollectedDataTypePurchaseHistory` | Yes | No | App Functionality | Credit-bundle purchases via PayFast. The app stores ledger rows (`credit_ledger`, `plan_issuances`); card data is handled by PayFast and never reaches the app. |
+ | 8 | Usage Data → Product Interaction | `NSPrivacyCollectedDataTypeProductInteraction` | Yes | No | Analytics, App Functionality | Plan publish events and credit consumption events recorded server-side as a billing audit trail. Used for invoicing and credit accounting, not behavioural analytics. |
+-| 9 | Sensitive Info → Sensitive Info | `NSPrivacyCollectedDataTypeSensitiveInfo` | Yes | No | App Functionality | Face recognition data (linked to user; not used for tracking; purpose: App Functionality — self-verification for credit-exempt publishing). Selfie image plus on-device MobileFaceNet embedding; opt-in via Settings → Public profile; deletable via the same screen. Apple's taxonomy has no dedicated biometric enum — Sensitive Info is the canonical bucket per Apple's "Describing data use in privacy manifests" docs. |
++| 9 | Sensitive Info → Sensitive Info | `NSPrivacyCollectedDataTypeSensitiveInfo` | Yes | No | App Functionality | Face recognition data (linked to user; not used for tracking; purpose: App Functionality — self-verification for credit-exempt publishing). Selfie image plus on-device MobileFaceNet embedding; opt-in via Settings → Public profile; deletable via the same screen. Apple's taxonomy has no dedicated biometric enum — Sensitive Info is the canonical bucket per Apple's "Describing data use in privacy manifests" docs. Face embeddings are computed on-device using MobileFaceNet (Apple Vision framework). Only the 512-d numerical vector is transmitted — the source photo never leaves the device during embedding compute. The Sensitive Info data type is declared for the selfie photo upload (used for Safe Mode transparency display), not for the embedding itself. |
+ 
+ > Note: Apple's taxonomy combines photos and videos into a single category, **"Photos or Videos"** — one tickbox covers both video capture and photo capture. The manifest constant is `NSPrivacyCollectedDataTypePhotosOrVideos`.
+ 
+@@ -86,7 +86,7 @@ App Store Connect may ask about retention. Brief answers Carl can adapt:
+ | Prompt | Answer |
+ |---|---|
+ | Do you provide a way to delete account data? | Yes — practitioner can delete their account by emailing support; client records soft-delete with a 7-day recycle bin. |
+-| Where is data stored? | Supabase (EU region). |
++| Where is data stored? | Supabase (AWS eu-central-1, Frankfurt). |
+ | Do you encrypt data in transit? | Yes — TLS for all network traffic; signed URLs for media playback. |
+ 
+ ---
+diff --git a/web-portal/src/app/privacy/page.tsx b/web-portal/src/app/privacy/page.tsx
+index ea5ab7d..104dffc 100644
+--- a/web-portal/src/app/privacy/page.tsx
++++ b/web-portal/src/app/privacy/page.tsx
+@@ -270,12 +270,8 @@ export default function PrivacyPolicyPage() {
+                 <strong>Storage.</strong> The embedding is stored both
+                 on your device (a local cache, used for offline
+                 verification) and in your homefit.studio account
+-                database (Supabase, AWS-hosted,{' '}
+-                <em>
+-                  [lawyer-review: region to be confirmed and named here]
+-                </em>
+-                ). The selfie image is stored in your account database
+-                only.
++                database (Supabase, AWS eu-central-1, Frankfurt). The
++                selfie image is stored in your account database only.
+               </li>
+               <li>
+                 <strong>Retention.</strong> Until you ask us to delete
+@@ -285,8 +281,13 @@ export default function PrivacyPolicyPage() {
+                   Settings &rarr; Public profile &rarr; Stop using face
+                   verification
+                 </em>
+-                . That removes the embedding from your device and from
+-                our database. Account closure deletes all face data.
++                . Toggling face verification OFF immediately removes
++                the embedding from your device and our database. The
++                selfie photo remains available for the Safe Mode
++                transparency display (so clients can confirm your
++                identity in shared spaces) until you replace it via{' '}
++                <em>Update photo</em> or close your account. Account
++                closure deletes all face data, including the selfie.
+               </li>
+               <li>
+                 <strong>Sharing.</strong> We do not share your face
+@@ -332,6 +333,19 @@ export default function PrivacyPolicyPage() {
+                 interaction and the in-app deletion control.]
+               </em>
+             </P>
++            <P className="mt-2 text-ink-muted">
++              <em>
++                [lawyer-review: automated decision-making disclosure
++                &mdash; face-recognition matching is automated
++                processing of special personal information that makes
++                a decision affecting the data subject (whether the
++                publish is free or charged a credit). POPIA s.71(2)
++                may require a specific disclosure paragraph here
++                covering the logic of the decision, the practitioner&rsquo;s
++                right to make representations, and our role in any
++                review. Lawyer to draft the disclosure language.]
++              </em>
++            </P>
+           </Section>
+ 
+           {/* 6. How we collect it */}
+diff --git a/web-portal/src/app/safe-mode/subscribe/SafeModeSubscribeForm.tsx b/web-portal/src/app/safe-mode/subscribe/SafeModeSubscribeForm.tsx
+index 7c09455..c9d5ed0 100644
+--- a/web-portal/src/app/safe-mode/subscribe/SafeModeSubscribeForm.tsx
++++ b/web-portal/src/app/safe-mode/subscribe/SafeModeSubscribeForm.tsx
+@@ -66,6 +66,12 @@ export function SafeModeSubscribeForm({ practiceId, initialBalance }: Props) {
+   };
+ 
+   if (result?.ok) {
++    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
++    const expiresLabel = expiresAt.toLocaleDateString(undefined, {
++      year: 'numeric',
++      month: 'short',
++      day: 'numeric',
++    });
+     return (
+       <div className="mt-8 rounded-2xl border border-success/40 bg-success/5 p-6">
+         <p className="text-base font-semibold text-success">
+@@ -73,8 +79,8 @@ export function SafeModeSubscribeForm({ practiceId, initialBalance }: Props) {
+         </p>
+         <p className="mt-2 text-sm text-ink-muted">
+           New credit balance: <span className="text-ink">{result.newBalance}</span>.
+-          You can capture inside enforcing premises right now. We&rsquo;ll
+-          send a reminder when the month is close to ending.
++          You can capture inside enforcing premises right now. Expires{' '}
++          <span className="text-ink">{expiresLabel}</span>.
+         </p>
+         <Link
+           href={`/dashboard?practice=${practiceId}`}
+@@ -125,8 +131,8 @@ export function SafeModeSubscribeForm({ practiceId, initialBalance }: Props) {
+       </button>
+       <p className="text-xs text-ink-muted">
+         We&rsquo;ll debit 4 credits from this practice&rsquo;s balance. No
+-        auto-renewal &mdash; the subscription lasts 30 days, and
+-        we&rsquo;ll notify you before it ends.
++        auto-renewal &mdash; the subscription lasts 30 days. Check this
++        page or the dashboard credit balance to see when your access ends.
+       </p>
+       {error ? (
+         <p className="text-sm font-semibold text-brand">{error}</p>

@@ -1,0 +1,234 @@
+diff --git a/docs/test-scripts/2026-04-20-wave3-device-qa.html b/docs/test-scripts/2026-04-20-wave3-device-qa.html
+index ea1073e..509466d 100644
+--- a/docs/test-scripts/2026-04-20-wave3-device-qa.html
++++ b/docs/test-scripts/2026-04-20-wave3-device-qa.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="utf-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1" />
+-<title>Device QA Wave 3 — fixes from Wave 2 feedback</title>
++<title>Device QA Wave 3 — Wave 2 feedback + rats-and-mice</title>
+ <style>
+   :root {
+     --bg: #0F1117;
+@@ -130,20 +130,21 @@
+ </head>
+ <body>
+   <div class="wrap">
+-    <div class="kicker">2026-04-20 · Wave 3 — backlog from Wave 2 feedback</div>
++    <div class="kicker">2026-04-20 · Wave 3 — Wave 2 feedback + rats-and-mice</div>
+     <h1>Device QA — Wave 3</h1>
+     <p class="lede">
+-      <strong>Status:</strong> awaiting fixes. Items below come from Wave 2 pass-notes + fails.
+-      A fresh session will spawn implementation agents for items 1–4; once PRs land and install goes to device, Carl works through this list.
++      <strong>Status:</strong> awaiting fixes. 14 sections / 32 items — the original 4 feature areas from Wave 2 feedback (items 1–13) plus 10 rats-and-mice from Carl's session walk-through (items 14–32).
+       <br><br>
+       <strong>Reference items by number.</strong> Click ✓ (pass — optional note lands in next wave backlog) or ✗ (fail — note what went wrong). State auto-saves to <code>2026-04-20-wave3-device-qa.results.json</code>.
++      <br><br>
++      <strong>Wave 4 is already queued:</strong> sticky per-client exercise defaults (JSONB on <code>clients</code>, forward-only propagation). Will be spec'd + tested after Wave 3 lands.
+     </p>
+ 
+     <div class="oos">
+       <h3>Awaiting implementation</h3>
+       <ul>
+-        <li>All items below need a code change before they're testable. Links to PRs will be added as they land.</li>
+-        <li>Also still pending from earlier: share-kit <code>/network</code> implementation, mobile R-11 twin for practice rename/switcher.</li>
++        <li>All items below need a code change before they're testable. Implementation agents spawn in parallel; PRs land as they finish.</li>
++        <li>Also still pending from earlier: share-kit <code>/network</code> implementation, mobile R-11 twin for practice rename/switcher, PR #35 merge decision.</li>
+       </ul>
+     </div>
+ 
+@@ -253,8 +254,192 @@
+       </li>
+     </ul>
+ 
++    <h2>5 · Home logo lockup + SHA marker to Settings</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      The "Powered by homefit.studio" footer comes out. Instead: a prominent <code>HomefitLogoLockup</code> (matrix + wordmark) sits at the top of Home. Build-SHA marker moves to the Settings screen only.
++    </p>
++    <ul class="checklist">
++      <li data-num="14" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 14">✓</button><button class="fail" type="button" aria-label="Fail 14">✗</button></div>
++        <span class="num">14.</span>
++        <span class="text">Open Home — the full <strong>homefit.studio</strong> logo lockup (matrix + wordmark) sits at the TOP of the screen. Clearly larger and more prominent than the previous footer usage.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="15" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 15">✓</button><button class="fail" type="button" aria-label="Fail 15">✗</button></div>
++        <span class="num">15.</span>
++        <span class="text">Scroll to the bottom of Home — the "Powered by homefit.studio" footer is GONE. No trace of it.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="16" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 16">✓</button><button class="fail" type="button" aria-label="Fail 16">✗</button></div>
++        <span class="num">16.</span>
++        <span class="text">Open Settings → scroll to bottom — the short git SHA marker is visible (35% opacity, same treatment as the old Home footer). It's the only place it appears now.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>6 · Client consent chip — generic "Client consent" label</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      The chip at the top of a client's detail page currently reads "Line + B&amp;W + Original" (the 3 video-treatment allowances). Rebrand to a generic "Client consent" so future consent items can nest inside without relabelling the surface.
++    </p>
++    <ul class="checklist">
++      <li data-num="17" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 17">✓</button><button class="fail" type="button" aria-label="Fail 17">✗</button></div>
++        <span class="num">17.</span>
++        <span class="text">Open a client's detail screen — the pill at the top-left of the header reads exactly "<strong>Client consent</strong>". No treatment list shown there anymore.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="18" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 18">✓</button><button class="fail" type="button" aria-label="Fail 18">✗</button></div>
++        <span class="num">18.</span>
++        <span class="text">Tap the pill — the consent sheet opens with the existing video-treatment toggles (Line always on, B&amp;W, Original) organised under a clear section; structure visibly supports future consent items (a group-based layout, not a single flat row).</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>7 · Remove copy-URL icon from published session card</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      Redundant with the share-sheet's own "Copy" option.
++    </p>
++    <ul class="checklist">
++      <li data-num="19" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 19">✓</button><button class="fail" type="button" aria-label="Fail 19">✗</button></div>
++        <span class="num">19.</span>
++        <span class="text">Open a client with a published session — the session card shows only the share icon; the copy-URL icon is gone. Share icon still works and its share sheet still includes "Copy" as an action.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>8 · Remove PracticeChip from Studio header</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      The coral-tinted practice chip under the Studio session title is redundant — practice context was already established by Home → Client → Session.
++    </p>
++    <ul class="checklist">
++      <li data-num="20" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 20">✓</button><button class="fail" type="button" aria-label="Fail 20">✗</button></div>
++        <span class="num">20.</span>
++        <span class="text">Open Studio on any session — no coral practice pill below the session title. Back button + editable session title + the action icons remain; below them the exercise list starts directly.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>9 · Remove viewing-prefs entry from Studio summary row</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      The "viewing preferences" button sitting in the Studio summary row (alongside the exercises count + total duration chips) comes out — consent now lives at the <strong>client-level</strong> chip (section 6).
++    </p>
++    <ul class="checklist">
++      <li data-num="21" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 21">✓</button><button class="fail" type="button" aria-label="Fail 21">✗</button></div>
++        <span class="num">21.</span>
++        <span class="text">Open a Studio session — the summary row at the top of the list shows only the exercises count + total duration chips (+ publish-lock badge if applicable). No viewing-preferences entry on the right.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>10 · Rename + reposition "Include audio on share" → "Muted"</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      Audio is now always muxed (per PR #41); this toggle is a <em>playback preference</em> only. Rename to "Muted" (inverted semantics), move directly below the Treatment tiles inside the Treatment section of the expanded card.
++    </p>
++    <ul class="checklist">
++      <li data-num="22" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 22">✓</button><button class="fail" type="button" aria-label="Fail 22">✗</button></div>
++        <span class="num">22.</span>
++        <span class="text">Expand a video exercise in Studio — the toggle label reads exactly "<strong>Muted</strong>" (not "Include audio on share").</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="23" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 23">✓</button><button class="fail" type="button" aria-label="Fail 23">✗</button></div>
++        <span class="num">23.</span>
++        <span class="text">The Muted toggle sits directly below the 3 treatment tiles (Line / B&amp;W / Original), inside the Treatment section of the expanded card.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="24" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 24">✓</button><button class="fail" type="button" aria-label="Fail 24">✗</button></div>
++        <span class="num">24.</span>
++        <span class="text">Toggle Muted ON for one exercise, publish the plan, open the plan URL — that specific exercise starts <strong>muted</strong> by default in the web player; other exercises play audio.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>11 · Move "Use video length as 1 rep" + editable custom duration</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      Reposition the toggle directly below the Reps slider. When ON, surface an inline-editable per-rep duration field — the "Custom: 7s" helper text is currently read-only, and we need it tappable again.
++    </p>
++    <ul class="checklist">
++      <li data-num="25" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 25">✓</button><button class="fail" type="button" aria-label="Fail 25">✗</button></div>
++        <span class="num">25.</span>
++        <span class="text">Expand a video exercise — "Use video length as 1 rep" toggle sits directly below the Reps slider (not below the Hold slider as before).</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="26" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 26">✓</button><button class="fail" type="button" aria-label="Fail 26">✗</button></div>
++        <span class="num">26.</span>
++        <span class="text">Turn the toggle ON — an inline-editable "Custom duration · <code>[ 7s ]</code> per rep" field appears directly below the toggle. Default value = the captured video length (1 rep = full video).</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="27" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 27">✓</button><button class="fail" type="button" aria-label="Fail 27">✗</button></div>
++        <span class="num">27.</span>
++        <span class="text">Tap the per-rep value, change it to 12s, commit — the value persists, and the summary row (<code>N × reps · {total}s CUSTOM</code>) updates to reflect 12s × reps.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>12 · Section dividers + expanded-card reorder</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      New card order: <strong>Treatment</strong> (tiles + Muted) → divider → <strong>Reps</strong> (reps slider + video-length toggle + custom duration) → divider → <strong>Sets/Hold</strong> → Notes. Subtle hairlines; <em>no section headings</em> (the dividers alone do the work).
++    </p>
++    <ul class="checklist">
++      <li data-num="28" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 28">✓</button><button class="fail" type="button" aria-label="Fail 28">✗</button></div>
++        <span class="num">28.</span>
++        <span class="text">Expand a video exercise — order reads top-to-bottom: Treatment tiles · Muted · divider · Reps slider · Use-video-length · Custom duration · divider · Sets slider · Hold slider · Notes.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="29" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 29">✓</button><button class="fail" type="button" aria-label="Fail 29">✗</button></div>
++        <span class="num">29.</span>
++        <span class="text">No "TREATMENT" or "REPS" section headings rendered — purely hairline dividers separating logical groups.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++      <li data-num="30" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 30">✓</button><button class="fail" type="button" aria-label="Fail 30">✗</button></div>
++        <span class="num">30.</span>
++        <span class="text">Dividers use the same hairline colour + weight as the existing expand-separator at the top of the panel (<code>surfaceBorder</code>, 1px). Not bolder, not thinner.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>13 · Remove inline consent row from MediaViewer</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      Clicking an exercise thumbnail opens the full-screen <code>_MediaViewer</code>. Currently, below the vertical Line/B&amp;W/Original pill, an inline "show {Name} in B&amp;W?" consent toggle appears when the active treatment isn't granted. Consent now lives at the client-header chip (section 6) — remove the inline row entirely. Vertical treatment pill itself stays.
++    </p>
++    <ul class="checklist">
++      <li data-num="31" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 31">✓</button><button class="fail" type="button" aria-label="Fail 31">✗</button></div>
++        <span class="num">31.</span>
++        <span class="text">Long-press a Studio thumbnail → Open full-screen → switch to a non-granted treatment (e.g. B&amp;W when client hasn't opted in) — the vertical pill is unchanged, but NO inline consent toggle appears below it. Locked segments keep their lock glyph; tap routes to the client-level consent sheet (or is no-op if you'd rather not gate this way — see Wave 4 backlog).</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
++    <h2>14 · Expanded card coral perimeter</h2>
++    <p style="color: var(--text-mute); margin: 0 0 12px;">
++      When a card is expanded, its outer border becomes <strong>2px coral</strong> (brand primary) — matches the "active" pattern from the treatment tiles and makes the editing boundary obvious.
++    </p>
++    <ul class="checklist">
++      <li data-num="32" data-status="">
++        <div class="vote"><button class="pass" type="button" aria-label="Pass 32">✓</button><button class="fail" type="button" aria-label="Fail 32">✗</button></div>
++        <span class="num">32.</span>
++        <span class="text">Tap a Studio exercise card to expand — outer border animates from 1px grey (<code>surfaceBorder</code>) to 2px coral (<code>primary</code>). Collapse — returns to 1px grey. Neighbouring cards stay 1px grey throughout.</span>
++        <div class="note-row"><input type="text" class="note" placeholder=""></div>
++      </li>
++    </ul>
++
+     <footer>
+-      Implementation pending. When the fixes land, I'll re-install to device and you work through the list. Pass-notes carry into Wave 4 backlog.
++      Implementation pending. When PRs land, I'll re-install to device and you work through the list. Pass-notes carry into Wave 4 (sticky per-client defaults).
+     </footer>
+   </div>
+   <script>

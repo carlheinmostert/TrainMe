@@ -1,0 +1,106 @@
+diff --git a/app/lib/models/exercise_capture.dart b/app/lib/models/exercise_capture.dart
+index 8e5a738..f1964a2 100644
+--- a/app/lib/models/exercise_capture.dart
++++ b/app/lib/models/exercise_capture.dart
+@@ -43,11 +43,46 @@ class ExerciseCapture {
+   /// for safety — trainers must explicitly opt in per exercise.
+   final bool includeAudio;
+ 
+-  /// Manual duration override in seconds. When set, [effectiveDurationSeconds]
+-  /// returns this value instead of the calculated [estimatedDurationSeconds].
+-  /// Nullable — null means "use the auto-calculated value".
++  /// Legacy TOTAL manual duration override in seconds (pre-Milestone Q).
++  ///
++  /// Set by the old "Use video length as 1 rep" toggle, which stored the
++  /// product of perRep × reps. Retained on the model so existing rows
++  /// continue to round-trip through SQLite / Supabase without data loss,
++  /// BUT the UI no longer writes this field — the replacement is
++  /// [repDurationSeconds] (per-rep). A lazy migration runs inside
++  /// [fromMap]: if this field is non-null AND [repDurationSeconds] is
++  /// null, we derive `repDurationSeconds = (customDurationSeconds / reps)`
++  /// on read so all downstream math uses the new per-rep value. Callers
++  /// drop the legacy TOTAL on the next save via copyWith(clearCustomDuration:
++  /// true) once the per-rep value has been persisted.
+   final int? customDurationSeconds;
+ 
++  /// Per-rep duration override in seconds (Milestone Q).
++  ///
++  /// Null → auto: fall back to [videoDurationMs]/1000 for videos (one rep
++  /// = one video length) or [AppConfig.secondsPerRep] for photos and
++  /// legacy videos with no probed length.
++  ///
++  /// Non-null → the practitioner picked an explicit per-rep duration
++  /// from the Rep Duration pill selector on the Studio card. Unlike the
++  /// legacy [customDurationSeconds] (which stored the TOTAL across all
++  /// reps), this is the per-rep number — it scales automatically when
++  /// reps change.
++  final int? repDurationSeconds;
++
++  /// Per-exercise inter-set rest override in seconds (Milestone Q).
++  ///
++  /// Null → use [AppConfig.restBetweenSets] (30s). The previous behaviour
++  /// was to bake this constant in everywhere; this field adds a
++  /// per-exercise override so a practitioner can (e.g.) drop it to 15s
++  /// for a fast-paced circuit partner without pushing a global config
++  /// change.
++  ///
++  /// 0 → explicitly "no rest between sets" (the Studio card's SET REST
++  /// slider renders "Off" at this value). A stored 0 is NOT null-
++  /// equivalent; it's an explicit zero-rest contract.
++  final int? setRestSeconds;
++
+   /// Per-exercise prep-countdown override in seconds.
+   ///
+   /// When set, the plan-preview + web player use this value for the
+@@ -141,6 +176,8 @@ class ExerciseCapture {
+     this.circuitId,
+     this.includeAudio = false,
+     this.customDurationSeconds,
++    this.repDurationSeconds,
++    this.setRestSeconds,
+     this.prepSeconds,
+     this.videoDurationMs,
+     this.archiveFilePath,
+@@ -192,7 +229,22 @@ class ExerciseCapture {
+   bool get isRest => mediaType == MediaType.rest;
+ 
+   /// Deserialize from a SQLite row.
++  ///
++  /// Lazy-migration of the legacy `custom_duration` TOTAL → new per-rep
++  /// `rep_duration_seconds`: if the row has a non-null `custom_duration`
++  /// but no `rep_duration_seconds`, derive the per-rep seconds as
++  /// `custom_duration / reps` and surface it as [repDurationSeconds].
++  /// The legacy TOTAL remains set on the returned instance so a
++  /// subsequent save (via copyWith(..., clearCustomDuration: true)) can
++  /// retire it cleanly without risking data loss mid-migration.
+   factory ExerciseCapture.fromMap(Map<String, dynamic> map) {
++    final reps = map['reps'] as int?;
++    final rawCustomTotal = map['custom_duration'] as int?;
++    final rawRepDuration = map['rep_duration_seconds'] as int?;
++    final migratedRepDuration = rawRepDuration ??
++        (rawCustomTotal != null && reps != null && reps > 0
++            ? (rawCustomTotal / reps).round()
++            : null);
+     return ExerciseCapture(
+       id: map['id'] as String,
+       position: map['position'] as int,
+@@ -202,7 +254,7 @@ class ExerciseCapture {
+       mediaType: MediaType.values[map['media_type'] as int],
+       conversionStatus:
+           ConversionStatus.values[map['conversion_status'] as int],
+-      reps: map['reps'] as int?,
++      reps: reps,
+       sets: map['sets'] as int?,
+       holdSeconds: map['hold_seconds'] as int?,
+       notes: map['notes'] as String?,
+@@ -211,7 +263,9 @@ class ExerciseCapture {
+       sessionId: map['session_id'] as String?,
+       circuitId: map['circuit_id'] as String?,
+       includeAudio: (map['include_audio'] as int?) == 1,
+-      customDurationSeconds: map['custom_duration'] as int?,
++      customDurationSeconds: rawCustomTotal,
++      repDurationSeconds: migratedRepDuration,
++      setRestSeconds: map['set_rest_seconds'] as int?,
+       prepSeconds: map['prep_seconds'] as int?,
+       videoDurationMs: map['video_duration_ms'] as int?,
+       archiveFilePath: map['archive_file_path'] as String?,
