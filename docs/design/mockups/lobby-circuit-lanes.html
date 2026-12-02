@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Circuit lanes — animated tracer concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0F1117;
+    --surface: #171923;
+    --surface-2: #1a1d28;
+    --border: rgba(255,255,255,0.08);
+    --text: #F0F0F5;
+    --text-mute: #9CA3AF;
+    --coral: #FF6B35;
+    --coral-bg-04: rgba(255,107,53,0.04);
+    --coral-rail: rgba(255,107,53,0.45);
+    --coral-tracer: rgba(255,107,53,0.95);
+    --sage: #86EFAC;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 1920px;
+    margin: 0 auto;
+    padding: 48px 32px 96px;
+  }
+
+  .page-header {
+    text-align: center;
+    margin-bottom: 56px;
+  }
+
+  .page-header h1 {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 700;
+    font-size: 32px;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px;
+    color: var(--text);
+  }
+
+  .page-header p {
+    font-size: 15px;
+    color: var(--text-mute);
+    max-width: 640px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+
+  .variants {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 32px;
+    align-items: start;
+  }
+
+  .variant {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .variant-label {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+  }
+
+  .variant-label .accent {
+    color: var(--coral);
+    font-weight: 700;
+  }
+
+  /* Mock mobile frame */
+  .phone {
+    width: 390px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 28px;
+    padding: 20px 16px 28px;
+    position: relative;
+  }
+
+  /* Lobby section title */
+  .lobby-title {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+    margin: 0 0 14px 4px;
+  }
+
+  /* Circuit container — relatively positioned wrapper holding both
+     content stack and SVG overlay. Padding accounts for outermost lane
+     so the SVG can grow outward without clipping. */
+  .circuit {
+    position: relative;
+    /* Padding scales with cycle count: each extra lane adds 8px on every side. */
+    padding: var(--lane-pad);
+  }
+
+  .circuit-frame {
+    position: relative;
+    background: var(--coral-bg-04);
+    border-radius: 18px;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .circuit-header {
+    background: var(--surface-2);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    z-index: 2;
+  }
+
+  .circuit-name {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+
+  .cycles-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    background: rgba(255,107,53,0.12);
+    border: 1px solid rgba(255,107,53,0.35);
+    border-radius: 999px;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--coral);
+    letter-spacing: 0.02em;
+  }
+
+  .cycles-chip .x {
+    opacity: 0.7;
+    font-weight: 500;
+  }
+
+  .exercises {
+    padding: 8px 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .exercise {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .exercise-thumb {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    background:
+      radial-gradient(ellipse at center top, rgba(255,107,53,0.10), transparent 70%),
+      linear-gradient(180deg, #1f2230 0%, #14161e 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .exercise-thumb svg {
+    width: 38px;
+    height: 38px;
+  }
+
+  .exercise-meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .exercise-name {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+    line-height: 1.2;
+    margin-bottom: 4px;
+  }
+
+  .exercise-prescription {
+    font-size: 12px;
+    color: var(--text-mute);
+    line-height: 1.3;
+  }
+
+  .exercise-prescription .dot {
+    margin: 0 6px;
+    opacity: 0.5;
+  }
+
+  /* SVG overlay holding lane outlines + tracer.
+     Positioned absolute over the circuit content, growing outward via
+     negative inset that matches lane-pad. */
+  .lanes-svg {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .lane-outline {
+    fill: none;
+    stroke: var(--coral-rail);
+    stroke-width: 1.5;
+    stroke-opacity: 0.45;
+  }
+
+  .tracer {
+    fill: none;
+    stroke: var(--coral-tracer);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 4px var(--coral)) drop-shadow(0 0 8px rgba(255,107,53,0.5));
+    /* Each variant sets --tracer-len, --path-len, --dur via inline style. */
+    stroke-dasharray: var(--tracer-len) calc(var(--path-len) - var(--tracer-len));
+    animation: tracer-loop var(--dur) linear infinite;
+  }
+
+  @keyframes tracer-loop {
+    /* 0–90% of the timeline: tracer draws from start to end. */
+    0%   { stroke-dashoffset: var(--path-len); }
+    90%  { stroke-dashoffset: 0; }
+    /* 90–100%: hold at the end → brief pause before looping back. */
+    100% { stroke-dashoffset: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tracer {
+      animation: none;
+      stroke-dashoffset: calc(var(--path-len) * 0.25);
+    }
+  }
+
+  /* Rationale block */
+  .rationale {
+    margin-top: 80px;
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 32px 36px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+  }
+
+  .rationale h2 {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 700;
+    font-size: 18px;
+    margin: 0 0 16px;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+
+  .rationale h3 {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    margin: 24px 0 8px;
+    color: var(--coral);
+    letter-spacing: 0.01em;
+  }
+
+  .rationale p {
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--text-mute);
+    margin: 0 0 12px;
+  }
+
+  .rationale strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .rationale .open-question {
+    margin-top: 24px;
+    padding: 16px 20px;
+    background: var(--coral-bg-04);
+    border-left: 3px solid var(--coral);
+    border-radius: 6px;
+  }
+
+  .rationale .open-question h3 {
+    margin-top: 0;
+  }
+
+  /* Stick figure thumbnail SVG */
+  .stick-figure path,
+  .stick-figure circle,
+  .stick-figure line {
+    stroke: var(--coral);
+    stroke-width: 2;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-header">
+    <h1>Circuit lanes — animated tracer concept</h1>
+    <p>One coral lane per round. Tracer spirals outward, one lap per round, completing the workout when it reaches the outermost lane.</p>
+  </header>
+
+  <section class="variants" id="variants">
+    <!-- Variants injected by JS so we can compute geometry in lockstep. -->
+  </section>
+
+  <section class="rationale">
+    <h2>Design rationale</h2>
+
+    <h3>Why lanes</h3>
+    <p>The cycle count stops being a number we have to read — it becomes a shape we can <strong>see</strong>. A circuit with three rounds wraps the exercises in three concentric coral outlines, like lanes on a running track. The textual <code>× N</code> chip stays as a screen-reader fallback and to disambiguate at higher counts, but the primary signal is geometric. Counting rings is faster than parsing a number when you're scanning the lobby.</p>
+
+    <h3>Animation as workout progress</h3>
+    <p>The tracer's spiral path <strong>is</strong> the workout. Lap 1 around the innermost lane = round 1. As the tracer transitions outward at the top-right and starts lap 2, the practitioner is on round 2. When the tracer reaches and finishes the outermost lane, the circuit is done. We can later bind the tracer's <code>stroke-dashoffset</code> to actual elapsed time on the live player so the lobby preview becomes a literal progress visualisation — but even at rest, the looping animation communicates "this thing has rounds, and it goes around N times" in about half a second of dwell time.</p>
+
+    <h3>Tradeoff at high cycle counts</h3>
+    <p>×2 and ×3 read elegantly. ×4 is fine. ×5 already starts feeling chunky — the outermost lane crowds the phone bezel and the inner lanes get visually compressed. Above ×5 we'd need to either cap the visual rendering (show 5 lanes + the chip carries the truth) or thin the stroke / tighten the gap. In practice circuits above ×5 are rare; this is a tail-case to flag, not a blocker.</p>
+
+    <div class="open-question">
+      <h3>Open question</h3>
+      <p>Should the tracer pause briefly when it completes the outermost lane (signalling "done"), then restart? Or restart immediately, like a continuous breathing pattern? The current mockup restarts immediately — feels more alive in a list of lobby cards. But a pause-and-restart with a quick coral pulse on completion would map more honestly to "this is one full workout". Worth A/B-ing with Carl's gut on real device.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+  // Sample exercise data — same across all variants.
+  const EXERCISES = [
+    { name: 'Push-ups', prescription: '3 × 12 reps · 30s rest · ~1:30' },
+    { name: 'Squats',   prescription: '3 × 15 reps · 30s rest · ~1:45' },
+    { name: 'Planks',   prescription: '3 × 30s hold · 30s rest · ~1:30' },
+  ];
+
+  const VARIANTS = [2, 3, 4, 5];
+
+  // Stick-figure silhouette as a small inline SVG.
+  function stickFigure() {
+    return `
+      <svg class="stick-figure" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="19" cy="8" r="3.5" />
+        <line x1="19" y1="11.5" x2="19" y2="22" />
+        <line x1="19" y1="14" x2="11" y2="18" />
+        <line x1="19" y1="14" x2="27" y2="18" />
+        <line x1="19" y1="22" x2="13" y2="32" />
+        <line x1="19" y1="22" x2="25" y2="32" />
+      </svg>
+    `;
+  }
+
+  // Build the spiral path. Starts at top-LEFT of innermost lane,
+  // sweeps clockwise, transitions outward via top-LEFT of next lane, repeats.
+  // Returns the SVG path `d` string.
+  function buildSpiralPath(innerRect, lanes, gap, radius) {
+    const cmds = [];
+    for (let i = 0; i < lanes; i++) {
+      const offset = i * gap;
+      const r = {
+        x: innerRect.x - offset,
+        y: innerRect.y - offset,
+        w: innerRect.w + offset * 2,
+        h: innerRect.h + offset * 2,
+      };
+      const startX = r.x + radius;
+      const startY = r.y;
+
+      if (i === 0) {
+        cmds.push(`M ${startX} ${startY}`);
+      } else {
+        // Diagonal connector from previous lane's top-left arc end
+        // (which lands at the same x,y as this lane's top-left would be
+        // ONE gap inward — so we Line up-and-left to this lane's start).
+        cmds.push(`L ${startX} ${startY}`);
+      }
+
+      // Clockwise rounded-rectangle perimeter, ending back at top-left arc-end.
+      // Top edge → top-right arc → right edge → bottom-right arc →
+      // bottom edge → bottom-left arc → left edge → top-left arc.
+      cmds.push(`H ${r.x + r.w - radius}`);
+      cmds.push(`A ${radius} ${radius} 0 0 1 ${r.x + r.w} ${r.y + radius}`);
+      cmds.push(`V ${r.y + r.h - radius}`);
+      cmds.push(`A ${radius} ${radius} 0 0 1 ${r.x + r.w - radius} ${r.y + r.h}`);
+      cmds.push(`H ${r.x + radius}`);
+      cmds.push(`A ${radius} ${radius} 0 0 1 ${r.x} ${r.y + r.h - radius}`);
+      cmds.push(`V ${r.y + radius}`);
+      cmds.push(`A ${radius} ${radius} 0 0 1 ${startX} ${startY}`);
+    }
+    return cmds.join(' ');
+  }
+
+  // Build a single static lane outline path (just one rounded rectangle).
+  function buildLanePath(rect, radius) {
+    const startX = rect.x + radius;
+    const startY = rect.y;
+    return [
+      `M ${startX} ${startY}`,
+      `H ${rect.x + rect.w - radius}`,
+      `A ${radius} ${radius} 0 0 1 ${rect.x + rect.w} ${rect.y + radius}`,
+      `V ${rect.y + rect.h - radius}`,
+      `A ${radius} ${radius} 0 0 1 ${rect.x + rect.w - radius} ${rect.y + rect.h}`,
+      `H ${rect.x + radius}`,
+      `A ${radius} ${radius} 0 0 1 ${rect.x} ${rect.y + rect.h - radius}`,
+      `V ${rect.y + radius}`,
+      `A ${radius} ${radius} 0 0 1 ${startX} ${startY}`,
+      'Z',
+    ].join(' ');
+  }
+
+  // Compute total path length analytically (rounded-rect perimeter spiral).
+  // For rounded-rect: 2*(w-2r) + 2*(h-2r) + 2*pi*r per lane,
+  // plus the diagonal connector between lanes (Pythagorean of gap on both axes).
+  function computePathLength(innerRect, lanes, gap, radius) {
+    let total = 0;
+    for (let i = 0; i < lanes; i++) {
+      const offset = i * gap;
+      const w = innerRect.w + offset * 2;
+      const h = innerRect.h + offset * 2;
+      const perim = 2 * (w - 2 * radius) + 2 * (h - 2 * radius) + 2 * Math.PI * radius;
+      total += perim;
+      if (i < lanes - 1) {
+        // Connector from this lane's top-left to next lane's top-left:
+        // a single L command going up-and-left by `gap` on each axis.
+        total += Math.SQRT2 * gap;
+      }
+    }
+    return total;
+  }
+
+  function buildVariant(cycles) {
+    const phoneInnerWidth = 390 - 32; // padding 16 each side
+    const lanePad = 5 * cycles;       // outermost lane ~5px per cycle from inner box (tightened from 8)
+    const gap = 5;                    // distance between lanes (radial) — tightened from 8
+    const radius = 18;                // matches .circuit-frame border-radius
+
+    // The innermost lane hugs the .circuit-frame bounding rect.
+    // SVG coordinate space is the .circuit element (which includes the lanePad
+    // on every side), so the inner frame sits at (lanePad, lanePad)
+    // with size (phoneInnerWidth - 2*lanePad ... wait no) —
+    // actually .circuit-frame is the full child width, and .circuit's padding
+    // gives the SVG room to grow OUTWARD. So inner rect:
+    const innerRectX = lanePad;
+    const innerRectY = lanePad;
+    const innerRectW = phoneInnerWidth - 2 * lanePad; // wrong — see fix below
+    // Correction: .circuit-frame is INSIDE .circuit (which has lanePad padding).
+    // So .circuit-frame fills .circuit minus padding → its width is
+    // (phoneInnerWidth - 2*lanePad) ONLY if the parent constrains. But we WANT
+    // the visual to be: .circuit-frame the same width across all variants
+    // (the content size is constant), with the lanes growing outward by lanePad.
+    // So let's flip: fix innerRect at a constant size = baseWidth, and the
+    // .circuit element is baseWidth + 2*lanePad wide.
+
+    const baseFrameWidth = phoneInnerWidth; // 358
+    // Total .circuit width = baseFrameWidth + 2*lanePad. The SVG covers that.
+    const totalW = baseFrameWidth + 2 * lanePad;
+    // Frame height we don't know exactly until layout — we'll use placeholder
+    // and recalculate after mount via getBoundingClientRect.
+    return {
+      cycles,
+      lanePad,
+      gap,
+      radius,
+      baseFrameWidth,
+      totalW,
+    };
+  }
+
+  function renderVariants() {
+    const container = document.getElementById('variants');
+    VARIANTS.forEach(cycles => {
+      const cfg = buildVariant(cycles);
+
+      const variantEl = document.createElement('div');
+      variantEl.className = 'variant';
+      variantEl.innerHTML = `
+        <div class="variant-label"><span class="accent">×${cycles}</span> · ${cycles} round${cycles === 1 ? '' : 's'}</div>
+        <div class="phone">
+          <div class="lobby-title">Lobby preview</div>
+          <div class="circuit" style="--lane-pad: ${cfg.lanePad}px;" data-cycles="${cycles}" data-lane-pad="${cfg.lanePad}" data-gap="${cfg.gap}" data-radius="${cfg.radius}">
+            <div class="circuit-frame">
+              <div class="circuit-header">
+                <span class="circuit-name">The Gauntlet</span>
+                <span class="cycles-chip"><span class="x">×</span>${cycles}</span>
+              </div>
+              <div class="exercises">
+                ${EXERCISES.map(ex => `
+                  <div class="exercise">
+                    <div class="exercise-thumb">${stickFigure()}</div>
+                    <div class="exercise-meta">
+                      <div class="exercise-name">${ex.name}</div>
+                      <div class="exercise-prescription">${ex.prescription}</div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <svg class="lanes-svg" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </div>
+      `;
+      container.appendChild(variantEl);
+    });
+
+    // Now that DOM is mounted, compute per-circuit SVG geometry.
+    document.querySelectorAll('.circuit').forEach(setupCircuitSVG);
+  }
+
+  function setupCircuitSVG(circuit) {
+    const cycles = parseInt(circuit.dataset.cycles, 10);
+    const lanePad = parseInt(circuit.dataset.lanePad, 10);
+    const gap = parseInt(circuit.dataset.gap, 10);
+    const radius = parseInt(circuit.dataset.radius, 10);
+
+    const frame = circuit.querySelector('.circuit-frame');
+    const svg = circuit.querySelector('.lanes-svg');
+
+    // Use offsetWidth/offsetHeight to get layout sizes.
+    const circuitRect = circuit.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+
+    const totalW = circuitRect.width;
+    const totalH = circuitRect.height;
+
+    // Inner rect (innermost lane outline) coords inside the SVG viewBox.
+    // The SVG covers the entire .circuit element (inset:0). The innermost
+    // lane should hug the .circuit-frame, which is offset by lanePad.
+    const innerRect = {
+      x: lanePad,
+      y: lanePad,
+      w: frameRect.width,
+      h: frameRect.height,
+    };
+
+    svg.setAttribute('viewBox', `0 0 ${totalW} ${totalH}`);
+    svg.setAttribute('width', totalW);
+    svg.setAttribute('height', totalH);
+
+    // Static lane outlines (one rounded rect per lane).
+    const svgNS = 'http://www.w3.org/2000/svg';
+    for (let i = 0; i < cycles; i++) {
+      const offset = i * gap;
+      const laneRect = {
+        x: innerRect.x - offset,
+        y: innerRect.y - offset,
+        w: innerRect.w + offset * 2,
+        h: innerRect.h + offset * 2,
+      };
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('class', 'lane-outline');
+      path.setAttribute('d', buildLanePath(laneRect, radius));
+      // Outer lanes slightly more saturated to anchor the eye.
+      const opacity = 0.30 + (i / Math.max(1, cycles - 1)) * 0.30;
+      path.setAttribute('stroke-opacity', opacity.toFixed(2));
+      svg.appendChild(path);
+    }
+
+    // Tracer path — single continuous spiral.
+    const tracerPath = document.createElementNS(svgNS, 'path');
+    tracerPath.setAttribute('class', 'tracer');
+    tracerPath.setAttribute('d', buildSpiralPath(innerRect, cycles, gap, radius));
+
+    // Use the browser's exact getTotalLength (more accurate than analytical
+    // calculation across the diagonal connectors + arcs). Append first,
+    // then measure.
+    svg.appendChild(tracerPath);
+    const pathLen = tracerPath.getTotalLength();
+    const tracerLen = Math.min(60, pathLen * 0.12);
+    // Half speed (was cycles * 4). Total cycle = draw + pause; with the
+    // 90% / 10% keyframe split, the *effective draw duration* is
+    // cycles * 8.1s and the pause is cycles * 0.9s. Reads as half the
+    // original tempo with a brief settle at completion.
+    const dur = cycles * 9; // 18s for ×2, 27s ×3, 36s ×4, 45s ×5
+
+    tracerPath.style.setProperty('--path-len', pathLen.toFixed(2));
+    tracerPath.style.setProperty('--tracer-len', tracerLen.toFixed(2));
+    tracerPath.style.setProperty('--dur', `${dur}s`);
+  }
+
+  // Defer until fonts/layout settle so getBoundingClientRect is accurate.
+  window.addEventListener('load', () => {
+    renderVariants();
+  });
+</script>
+</body>
+</html>

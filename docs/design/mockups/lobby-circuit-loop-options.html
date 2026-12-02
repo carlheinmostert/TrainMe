@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lobby circuit visualisation — options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0F1117;
+  --surface: #171923;
+  --surface-2: #1d2030;
+  --border: rgba(255,255,255,0.08);
+  --text: #F0F0F5;
+  --text-mute: #9CA3AF;
+  --text-dim: #6B7280;
+  --coral: #FF6B35;
+  --coral-bg-04: rgba(255,107,53,0.04);
+  --coral-bg-05: rgba(255,107,53,0.05);
+  --coral-bg-06: rgba(255,107,53,0.06);
+  --coral-bg-12: rgba(255,107,53,0.12);
+  --sage: #86EFAC;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: #0a0c12;
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+.page {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 48px 32px 96px;
+}
+
+.page-header {
+  margin-bottom: 40px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-header h1 {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 32px;
+  letter-spacing: -0.5px;
+  margin-bottom: 8px;
+}
+
+.page-header p {
+  color: var(--text-mute);
+  font-size: 15px;
+}
+
+.options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 32px;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.option-label {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 800;
+  font-size: 48px;
+  color: var(--coral);
+  line-height: 1;
+}
+
+.option-caption {
+  color: var(--text-mute);
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 42px;
+}
+
+/* Mock phone frame */
+.phone {
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
+  background: var(--bg);
+  border-radius: 36px;
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 4px 12px rgba(0,0,0,0.3);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.status-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 24px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.status-glyphs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.status-glyphs svg {
+  fill: var(--text);
+}
+
+.build-chip {
+  margin: 0 16px 8px;
+  font-size: 9px;
+  color: var(--text-dim);
+  font-family: 'Inter', monospace;
+  letter-spacing: 0.3px;
+}
+
+.greeting {
+  padding: 8px 20px 12px;
+}
+
+.greeting h2 {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 28px;
+  color: var(--text);
+  letter-spacing: -0.5px;
+}
+
+.greeting-sub {
+  font-size: 13px;
+  color: var(--text-mute);
+  margin-top: 4px;
+}
+
+/* Pill matrix */
+.pill-matrix {
+  padding: 8px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pill-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.pill-row.is-circuit {
+  background: var(--coral-bg-06);
+  border-radius: 10px;
+  padding: 4px 6px;
+}
+
+.pill {
+  height: 16px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+.pill.size-s { width: 22px; }
+.pill.size-m { width: 30px; }
+.pill.size-l { width: 38px; }
+.pill.size-xl { width: 48px; }
+
+.pill.is-rest {
+  background: rgba(134,239,172,0.18);
+  border-color: rgba(134,239,172,0.35);
+}
+
+.pill.is-circuit {
+  background: var(--coral-bg-12);
+  border-color: rgba(255,107,53,0.3);
+}
+
+/* Exercise list area */
+.exercise-list {
+  padding: 4px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.ex-card {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+}
+
+.ex-hero {
+  width: 88px;
+  aspect-ratio: 16/9;
+  background: linear-gradient(135deg, #1a1d28, #0f1117);
+  border-radius: 8px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.ex-hero svg {
+  width: 60%;
+  height: 80%;
+  stroke: var(--coral);
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ex-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ex-name {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text);
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ex-meta {
+  font-size: 11px;
+  color: var(--text-mute);
+  line-height: 1.4;
+}
+
+.ex-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-mute);
+  flex: 0 0 auto;
+}
+
+/* === Option A: Closed track with rails === */
+.circuit-a {
+  position: relative;
+  margin: 6px 4px 8px;
+  padding: 0;
+}
+
+.circuit-a-frame {
+  position: relative;
+  background: var(--coral-bg-04);
+  border-radius: 16px;
+  padding: 0;
+}
+
+.circuit-a-header {
+  background: var(--surface-2);
+  border: 1px solid rgba(255,107,53,0.25);
+  border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  z-index: 3;
+}
+
+.circuit-a-header-name {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.cycles-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--coral);
+  color: white;
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.cycles-chip .turn {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.circuit-a-body {
+  position: relative;
+  padding: 10px 12px 8px;
+}
+
+.circuit-a-rail-l,
+.circuit-a-rail-r {
+  position: absolute;
+  top: 0;
+  bottom: 18px;
+  width: 2px;
+  background: var(--coral);
+  opacity: 0.45;
+  z-index: 1;
+}
+.circuit-a-rail-l { left: 4px; }
+.circuit-a-rail-r { right: 4px; }
+
+.circuit-a-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  z-index: 2;
+}
+
+.circuit-a-footer {
+  border-top: 2px solid var(--coral);
+  border-color: rgba(255,107,53,0.45);
+  border-radius: 0 0 16px 16px;
+  height: 18px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 12px;
+}
+
+.circuit-a-footer .turn-corner {
+  color: var(--coral);
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.8;
+  transform: translateY(-9px);
+  background: var(--bg);
+  padding: 0 4px;
+  line-height: 1;
+}
+
+/* === Option B: Track shape (tinted block) === */
+.circuit-b {
+  position: relative;
+  margin: 6px 4px 8px;
+  background: rgba(255,107,53,0.06);
+  border-radius: 16px;
+  padding: 14px 12px 14px;
+  box-shadow: inset 0 0 0 1px rgba(255,107,53,0.10);
+}
+
+.circuit-b-cycles {
+  position: absolute;
+  top: -12px;
+  right: 14px;
+  z-index: 3;
+}
+
+.circuit-b-header {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  padding: 0 4px 10px;
+}
+
+.circuit-b-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* === Option C: Hybrid === */
+.circuit-c {
+  position: relative;
+  margin: 6px 4px 8px;
+  background: rgba(255,107,53,0.05);
+  border-radius: 16px;
+  padding: 0;
+  box-shadow: inset 0 0 0 1px rgba(255,107,53,0.08);
+}
+
+.circuit-c-rail-l,
+.circuit-c-rail-r {
+  position: absolute;
+  top: 12px;
+  bottom: 24px;
+  width: 2px;
+  background: var(--coral);
+  opacity: 0.45;
+  z-index: 1;
+}
+.circuit-c-rail-l { left: 5px; }
+.circuit-c-rail-r { right: 5px; }
+
+.circuit-c-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 8px;
+  position: relative;
+  z-index: 2;
+}
+
+.circuit-c-name {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.circuit-c-cards {
+  padding: 0 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  z-index: 2;
+}
+
+.circuit-c-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 10px;
+  position: relative;
+  z-index: 2;
+}
+
+.circuit-c-footer .turn-glyph {
+  color: var(--coral);
+  font-size: 16px;
+  opacity: 0.7;
+  font-weight: 700;
+}
+
+/* Sticky bottom CTA */
+.bottom-cta {
+  padding: 16px 16px 24px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  background: linear-gradient(180deg, transparent, rgba(15,17,23,1) 30%);
+}
+
+.cta-btn {
+  flex: 1;
+  background: var(--coral);
+  color: white;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  text-align: center;
+  letter-spacing: 0.2px;
+  border: none;
+}
+
+.gear-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gear-btn svg { stroke: var(--text-mute); fill: none; stroke-width: 1.5; }
+
+/* Assessment panel */
+.assessment {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.assess-block h4 {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.assess-works h4 { color: var(--sage); }
+.assess-doesnt h4 { color: var(--coral); }
+
+.assess-block ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.assess-block li {
+  font-size: 12px;
+  color: var(--text-mute);
+  line-height: 1.5;
+  padding-left: 12px;
+  position: relative;
+  margin-bottom: 6px;
+}
+
+.assess-block li::before {
+  content: '·';
+  position: absolute;
+  left: 4px;
+  color: var(--text-dim);
+  font-weight: 700;
+}
+
+.assess-block li:last-child { margin-bottom: 0; }
+
+@media (max-width: 1100px) {
+  .options-grid { grid-template-columns: 1fr; }
+  .phone { max-width: 390px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Reusable SVG defs (stick figure silhouette) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="figure-stairs" viewBox="0 0 60 80">
+      <circle cx="22" cy="14" r="5"/>
+      <path d="M22 19 L22 38 L14 56 M22 38 L32 50 L40 60 M22 24 L12 32 M22 24 L34 28"/>
+      <path d="M2 76 L18 76 L18 66 L34 66 L34 56 L50 56 L50 46 L58 46" stroke-width="1"/>
+    </symbol>
+    <symbol id="figure-pushup" viewBox="0 0 60 80">
+      <circle cx="14" cy="48" r="5"/>
+      <path d="M19 50 L34 50 L48 48 M34 50 L34 62 M48 48 L52 60 M19 50 L18 60 M14 53 L14 62"/>
+      <path d="M2 64 L58 64" stroke-width="1"/>
+    </symbol>
+    <symbol id="figure-squat" viewBox="0 0 60 80">
+      <circle cx="30" cy="14" r="5"/>
+      <path d="M30 19 L30 36 M30 36 L20 50 L20 64 M30 36 L40 50 L40 64 M30 24 L18 32 M30 24 L42 32"/>
+      <path d="M2 70 L58 70" stroke-width="1"/>
+    </symbol>
+    <symbol id="figure-plank" viewBox="0 0 60 80">
+      <circle cx="10" cy="40" r="5"/>
+      <path d="M15 42 L52 50 M15 42 L8 54 M52 50 L52 62 M30 46 L26 58"/>
+      <path d="M2 64 L58 64" stroke-width="1"/>
+    </symbol>
+    <symbol id="figure-stretch" viewBox="0 0 60 80">
+      <circle cx="30" cy="14" r="5"/>
+      <path d="M30 19 L30 40 M30 40 L20 56 L18 68 M30 40 L40 56 L42 68 M30 24 L18 36 M30 24 L42 14"/>
+      <path d="M2 72 L58 72" stroke-width="1"/>
+    </symbol>
+    <symbol id="ic-signal" viewBox="0 0 18 12">
+      <rect x="0" y="8" width="3" height="4" rx="0.5"/>
+      <rect x="5" y="5" width="3" height="7" rx="0.5"/>
+      <rect x="10" y="2" width="3" height="10" rx="0.5"/>
+      <rect x="15" y="0" width="3" height="12" rx="0.5"/>
+    </symbol>
+    <symbol id="ic-wifi" viewBox="0 0 16 12">
+      <path d="M8 11 a1 1 0 1 0 0.01 0z"/>
+      <path d="M3 6 q5 -4 10 0" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <path d="M5.5 8 q2.5 -2 5 0" fill="none" stroke="currentColor" stroke-width="1.4"/>
+    </symbol>
+    <symbol id="ic-battery" viewBox="0 0 24 12">
+      <rect x="0.5" y="0.5" width="20" height="11" rx="2" fill="none" stroke="currentColor"/>
+      <rect x="2" y="2" width="16" height="8" rx="1"/>
+      <rect x="21" y="3.5" width="2" height="5" rx="0.5"/>
+    </symbol>
+    <symbol id="ic-gear" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 2 L13 5 L11 5 Z M12 22 L13 19 L11 19 Z M2 12 L5 13 L5 11 Z M22 12 L19 13 L19 11 Z M5 5 L7.5 6.5 L6.5 7.5 Z M19 19 L16.5 17.5 L17.5 16.5 Z M19 5 L16.5 6.5 L17.5 7.5 Z M5 19 L7.5 17.5 L6.5 16.5 Z"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="page">
+
+  <header class="page-header">
+    <h1>Lobby circuit visualisation — options</h1>
+    <p>Pick the loop metaphor that best communicates iteration. Three side-by-side variants for the circuit-grouping treatment in the client lobby.</p>
+  </header>
+
+  <div class="options-grid">
+
+    <!-- ============================================================ -->
+    <!-- OPTION A — Closed track with rails -->
+    <!-- ============================================================ -->
+    <div class="option">
+      <div class="option-label">A</div>
+      <div class="option-caption">Closed track with rails. Header bar at top, vertical rails down each side, bottom bar closing the loop. Coral tint inside the loop reads as grouping.</div>
+
+      <div class="phone">
+        <!-- status bar -->
+        <div class="status-bar">
+          <span>00:18</span>
+          <div class="status-glyphs">
+            <svg width="16" height="11"><use href="#ic-signal"/></svg>
+            <svg width="14" height="11"><use href="#ic-wifi"/></svg>
+            <svg width="22" height="11"><use href="#ic-battery"/></svg>
+          </div>
+        </div>
+        <div class="build-chip">web-player v82-experimental · cache none</div>
+
+        <!-- greeting -->
+        <div class="greeting">
+          <h2>GYM</h2>
+          <div class="greeting-sub">Hi carl &middot; 5 exercises &middot; ~8:16 &middot; From your practitioner</div>
+        </div>
+
+        <!-- pill matrix -->
+        <div class="pill-matrix">
+          <div class="pill-row">
+            <span class="pill size-l"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+          </div>
+          <div class="pill-row">
+            <span class="pill size-xl"></span>
+          </div>
+        </div>
+
+        <!-- exercise list -->
+        <div class="exercise-list">
+
+          <!-- standalone 1 -->
+          <div class="ex-card">
+            <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-stairs"/></svg></div>
+            <div class="ex-text">
+              <div class="ex-name">Stairs</div>
+              <div class="ex-meta">1 &times; 12 reps &middot; 10s hold &middot; 45s rest &middot; ~1:31</div>
+            </div>
+            <div class="ex-num">1</div>
+          </div>
+
+          <!-- circuit -->
+          <div class="circuit-a">
+            <div class="circuit-a-frame">
+              <div class="circuit-a-header">
+                <div class="circuit-a-header-name">The Gauntlet</div>
+                <div class="cycles-chip"><span class="turn">&#x21bb;</span> &times; 3</div>
+              </div>
+              <div class="circuit-a-body">
+                <div class="circuit-a-rail-l"></div>
+                <div class="circuit-a-rail-r"></div>
+                <div class="circuit-a-cards">
+                  <div class="ex-card">
+                    <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-pushup"/></svg></div>
+                    <div class="ex-text">
+                      <div class="ex-name">Push-ups</div>
+                      <div class="ex-meta">3 &times; 12 reps &middot; 30s rest &middot; ~1:30</div>
+                    </div>
+                    <div class="ex-num">2</div>
+                  </div>
+                  <div class="ex-card">
+                    <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-squat"/></svg></div>
+                    <div class="ex-text">
+                      <div class="ex-name">Squats</div>
+                      <div class="ex-meta">3 &times; 15 reps &middot; 30s rest &middot; ~1:45</div>
+                    </div>
+                    <div class="ex-num">3</div>
+                  </div>
+                  <div class="ex-card">
+                    <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-plank"/></svg></div>
+                    <div class="ex-text">
+                      <div class="ex-name">Planks</div>
+                      <div class="ex-meta">3 &times; 30s hold &middot; 30s rest &middot; ~1:30</div>
+                    </div>
+                    <div class="ex-num">4</div>
+                  </div>
+                </div>
+              </div>
+              <div class="circuit-a-footer">
+                <span class="turn-corner">&#x21bb;</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- standalone 2 -->
+          <div class="ex-card">
+            <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-stretch"/></svg></div>
+            <div class="ex-text">
+              <div class="ex-name">Cool-down stretch</div>
+              <div class="ex-meta">2 min &middot; ~2:00</div>
+            </div>
+            <div class="ex-num">5</div>
+          </div>
+
+        </div>
+
+        <!-- bottom CTA -->
+        <div class="bottom-cta">
+          <button class="cta-btn">Start workout</button>
+          <button class="gear-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        </div>
+      </div>
+
+      <div class="assessment">
+        <div class="assess-block assess-works">
+          <h4>What works</h4>
+          <ul>
+            <li>Literal closed-track metaphor — the loop is unmissable</li>
+            <li>Header + footer rails physically bracket the group</li>
+            <li>Cycles chip (&#x21bb; &times; 3) sits in a natural place to read first</li>
+            <li>Coral tint inside reinforces grouping without screaming</li>
+          </ul>
+        </div>
+        <div class="assess-block assess-doesnt">
+          <h4>What doesn't</h4>
+          <ul>
+            <li>Visually heaviest of the three — busy near edges</li>
+            <li>Rails compete with card borders for the eye's attention</li>
+            <li>Footer bar is structurally redundant (the tint already groups)</li>
+            <li>Hardest to render correctly across iOS Safari + WKWebView</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- OPTION B — Track shape (tinted block, no rails) -->
+    <!-- ============================================================ -->
+    <div class="option">
+      <div class="option-label">B</div>
+      <div class="option-caption">Tinted block. The whole circuit sits inside one rounded rectangle. Cycles chip floats in the top-right corner. Simpler — colour does the grouping work.</div>
+
+      <div class="phone">
+        <div class="status-bar">
+          <span>00:18</span>
+          <div class="status-glyphs">
+            <svg width="16" height="11"><use href="#ic-signal"/></svg>
+            <svg width="14" height="11"><use href="#ic-wifi"/></svg>
+            <svg width="22" height="11"><use href="#ic-battery"/></svg>
+          </div>
+        </div>
+        <div class="build-chip">web-player v82-experimental · cache none</div>
+
+        <div class="greeting">
+          <h2>GYM</h2>
+          <div class="greeting-sub">Hi carl &middot; 5 exercises &middot; ~8:16 &middot; From your practitioner</div>
+        </div>
+
+        <div class="pill-matrix">
+          <div class="pill-row">
+            <span class="pill size-l"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+          </div>
+          <div class="pill-row">
+            <span class="pill size-xl"></span>
+          </div>
+        </div>
+
+        <div class="exercise-list">
+
+          <div class="ex-card">
+            <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-stairs"/></svg></div>
+            <div class="ex-text">
+              <div class="ex-name">Stairs</div>
+              <div class="ex-meta">1 &times; 12 reps &middot; 10s hold &middot; 45s rest &middot; ~1:31</div>
+            </div>
+            <div class="ex-num">1</div>
+          </div>
+
+          <!-- circuit B -->
+          <div class="circuit-b">
+            <div class="circuit-b-cycles">
+              <div class="cycles-chip"><span class="turn">&#x21bb;</span> &times; 3</div>
+            </div>
+            <div class="circuit-b-header">The Gauntlet</div>
+            <div class="circuit-b-cards">
+              <div class="ex-card">
+                <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-pushup"/></svg></div>
+                <div class="ex-text">
+                  <div class="ex-name">Push-ups</div>
+                  <div class="ex-meta">3 &times; 12 reps &middot; 30s rest &middot; ~1:30</div>
+                </div>
+                <div class="ex-num">2</div>
+              </div>
+              <div class="ex-card">
+                <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-squat"/></svg></div>
+                <div class="ex-text">
+                  <div class="ex-name">Squats</div>
+                  <div class="ex-meta">3 &times; 15 reps &middot; 30s rest &middot; ~1:45</div>
+                </div>
+                <div class="ex-num">3</div>
+              </div>
+              <div class="ex-card">
+                <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-plank"/></svg></div>
+                <div class="ex-text">
+                  <div class="ex-name">Planks</div>
+                  <div class="ex-meta">3 &times; 30s hold &middot; 30s rest &middot; ~1:30</div>
+                </div>
+                <div class="ex-num">4</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ex-card">
+            <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-stretch"/></svg></div>
+            <div class="ex-text">
+              <div class="ex-name">Cool-down stretch</div>
+              <div class="ex-meta">2 min &middot; ~2:00</div>
+            </div>
+            <div class="ex-num">5</div>
+          </div>
+
+        </div>
+
+        <div class="bottom-cta">
+          <button class="cta-btn">Start workout</button>
+          <button class="gear-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        </div>
+      </div>
+
+      <div class="assessment">
+        <div class="assess-block assess-works">
+          <h4>What works</h4>
+          <ul>
+            <li>Cleanest of the three — colour alone says "this is one block"</li>
+            <li>Floating cycles chip in the corner reads instantly</li>
+            <li>Easiest to render reliably across browsers</li>
+            <li>Lets the exercise cards breathe; no edge competition</li>
+          </ul>
+        </div>
+        <div class="assess-block assess-doesnt">
+          <h4>What doesn't</h4>
+          <ul>
+            <li>Loses the literal "track" metaphor — purely chromatic</li>
+            <li>If the tint is too subtle, the grouping is invisible</li>
+            <li>The &#x21bb; symbol carries the whole loop concept alone</li>
+            <li>Can read like a generic "section" rather than a circuit</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- OPTION C — Hybrid (tint + rails) -->
+    <!-- ============================================================ -->
+    <div class="option">
+      <div class="option-label">C</div>
+      <div class="option-caption">Belt and suspenders. Tint block plus thin coral rails on the inner edges. Both signals reinforce the loop concept without a heavy header bar.</div>
+
+      <div class="phone">
+        <div class="status-bar">
+          <span>00:18</span>
+          <div class="status-glyphs">
+            <svg width="16" height="11"><use href="#ic-signal"/></svg>
+            <svg width="14" height="11"><use href="#ic-wifi"/></svg>
+            <svg width="22" height="11"><use href="#ic-battery"/></svg>
+          </div>
+        </div>
+        <div class="build-chip">web-player v82-experimental · cache none</div>
+
+        <div class="greeting">
+          <h2>GYM</h2>
+          <div class="greeting-sub">Hi carl &middot; 5 exercises &middot; ~8:16 &middot; From your practitioner</div>
+        </div>
+
+        <div class="pill-matrix">
+          <div class="pill-row">
+            <span class="pill size-l"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-s is-rest"></span>
+          </div>
+          <div class="pill-row is-circuit">
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+            <span class="pill size-m is-circuit"></span>
+          </div>
+          <div class="pill-row">
+            <span class="pill size-xl"></span>
+          </div>
+        </div>
+
+        <div class="exercise-list">
+
+          <div class="ex-card">
+            <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-stairs"/></svg></div>
+            <div class="ex-text">
+              <div class="ex-name">Stairs</div>
+              <div class="ex-meta">1 &times; 12 reps &middot; 10s hold &middot; 45s rest &middot; ~1:31</div>
+            </div>
+            <div class="ex-num">1</div>
+          </div>
+
+          <!-- circuit C -->
+          <div class="circuit-c">
+            <div class="circuit-c-rail-l"></div>
+            <div class="circuit-c-rail-r"></div>
+            <div class="circuit-c-header">
+              <div class="circuit-c-name">The Gauntlet</div>
+              <div class="cycles-chip"><span class="turn">&#x21bb;</span> &times; 3</div>
+            </div>
+            <div class="circuit-c-cards">
+              <div class="ex-card">
+                <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-pushup"/></svg></div>
+                <div class="ex-text">
+                  <div class="ex-name">Push-ups</div>
+                  <div class="ex-meta">3 &times; 12 reps &middot; 30s rest &middot; ~1:30</div>
+                </div>
+                <div class="ex-num">2</div>
+              </div>
+              <div class="ex-card">
+                <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-squat"/></svg></div>
+                <div class="ex-text">
+                  <div class="ex-name">Squats</div>
+                  <div class="ex-meta">3 &times; 15 reps &middot; 30s rest &middot; ~1:45</div>
+                </div>
+                <div class="ex-num">3</div>
+              </div>
+              <div class="ex-card">
+                <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-plank"/></svg></div>
+                <div class="ex-text">
+                  <div class="ex-name">Planks</div>
+                  <div class="ex-meta">3 &times; 30s hold &middot; 30s rest &middot; ~1:30</div>
+                </div>
+                <div class="ex-num">4</div>
+              </div>
+            </div>
+            <div class="circuit-c-footer">
+              <span class="turn-glyph">&#x21bb;</span>
+            </div>
+          </div>
+
+          <div class="ex-card">
+            <div class="ex-hero"><svg viewBox="0 0 60 80"><use href="#figure-stretch"/></svg></div>
+            <div class="ex-text">
+              <div class="ex-name">Cool-down stretch</div>
+              <div class="ex-meta">2 min &middot; ~2:00</div>
+            </div>
+            <div class="ex-num">5</div>
+          </div>
+
+        </div>
+
+        <div class="bottom-cta">
+          <button class="cta-btn">Start workout</button>
+          <button class="gear-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        </div>
+      </div>
+
+      <div class="assessment">
+        <div class="assess-block assess-works">
+          <h4>What works</h4>
+          <ul>
+            <li>Two reinforcing signals — tint says "group", rails say "loop"</li>
+            <li>Lighter than A — no heavy header bar dominating the top edge</li>
+            <li>Header and chip live on one row, less vertical real estate</li>
+            <li>Footer &#x21bb; centred is a quiet visual full-stop</li>
+          </ul>
+        </div>
+        <div class="assess-block assess-doesnt">
+          <h4>What doesn't</h4>
+          <ul>
+            <li>Slight redundancy — does it need both signals?</li>
+            <li>Open-top rails can read as unfinished if the tint is too subtle</li>
+            <li>Rails sit close to card edges — alignment matters a lot</li>
+            <li>Visually middle-ground; risks pleasing nobody fully</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>
